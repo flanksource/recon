@@ -69,9 +69,6 @@ export type LinkedConfig = {
   name: string;
   type: string;
   url: string;
-  method?: "automatic" | "manual";
-  rolledUp?: boolean;
-  server?: string;
 };
 
 /** What is currently true about one check on one resource. */
