@@ -98,30 +98,6 @@ func (s *Store) SetConfigPins(ctx context.Context, pins map[string]api.ConfigPin
 	return nil
 }
 
-// ClearConfigPins removes links for one Mission Control destination. The empty
-// server admits legacy links whose destination was not recorded; a current link
-// for another server must survive this sync.
-func (s *Store) ClearConfigPins(ctx context.Context, resourceIDs []string, server string) error {
-	if len(resourceIDs) == 0 {
-		return nil
-	}
-	sort.Strings(resourceIDs)
-	query := s.DB(ctx).Model(&models.Resource{}).Where("id IN ?", resourceIDs)
-	if server != "" {
-		query = query.Where("config_server = ? OR config_server = ''", server)
-	}
-	if err := query.Updates(map[string]any{
-		"config_id":           nil,
-		"config_match_method": api.ConfigMatchManual,
-		"config_rolled_up":    false,
-		"config_server":       "",
-		"updated_at":          gorm.Expr("now()"),
-	}).Error; err != nil {
-		return fmt.Errorf("clear config links for %d resources: %w", len(resourceIDs), err)
-	}
-	return nil
-}
-
 // ClearConfigPin removes the catalog choice from one resource and returns the
 // item that was unlinked. The row lock makes the returned id and cleared value
 // one decision when a sync is updating the same resource concurrently.
@@ -141,11 +117,9 @@ func (s *Store) ClearConfigPin(ctx context.Context, resourceID string) (string, 
 		}
 		removed = *resource.ConfigID
 		if err := tx.Model(&models.Resource{}).Where("id = ?", resourceID).Updates(map[string]any{
-			"config_id":           nil,
-			"config_match_method": api.ConfigMatchManual,
-			"config_rolled_up":    false,
-			"config_server":       "",
-			"updated_at":          gorm.Expr("now()"),
+			"config_id":        nil,
+			"config_rolled_up": false,
+			"updated_at":       gorm.Expr("now()"),
 		}).Error; err != nil {
 			return fmt.Errorf("remove config link %s from resource %s: %w", removed, resourceID, err)
 		}

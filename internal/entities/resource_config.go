@@ -27,10 +27,7 @@ func (r *Registry) resourceConfig(
 	if resource.ConfigID == "" {
 		return nil, nil
 	}
-	linked, err := missioncontrol.LookupConfig(ctx, missioncontrol.ConfigLookupOptions{
-		ID: resource.ConfigID, ExpectedServer: resource.ConfigServer,
-		Method: resource.ConfigMatchMethod, RolledUp: resource.ConfigRolledUp,
-	})
+	linked, err := missioncontrol.LookupConfig(ctx, missioncontrol.ConfigLookupOptions{ID: resource.ConfigID})
 	if err != nil {
 		return nil, fmt.Errorf("read config linked to resource %s: %w", id, err)
 	}
