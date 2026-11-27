@@ -1,0 +1,59 @@
+/*
+ * Tailwind for the landing page and the Magic UI components it uses.
+ * Theme and utilities only: no preflight, so the Rspress theme keeps its own base styles.
+ */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities) source(none);
+
+@source '../components/landing';
+@source '../components/magicui';
+
+/* Rspress toggles `dark` on <html>. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The night palette shared with docs/diagrams/how-recon-works.tsx. */
+@theme {
+  --color-night: #0b1023;
+  --color-night-card: #151b33;
+  --color-night-edge: #2a3354;
+  --color-night-text: #f8fafc;
+  --color-night-muted: #94a3b8;
+  --color-night-rail: #6366f1;
+  --color-night-rail-end: #a855f7;
+  --color-night-green: #4ade80;
+  --color-night-purple: #a78bfa;
+  --color-night-orange: #fb923c;
+
+  /* Magic UI reads these through bg-background and var(--color-*). */
+  --color-background: #0b1023;
+  --color-border: #2a3354;
+
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+  --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
+  --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
+  --animate-shiny-text: shiny-text 8s infinite;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-100% - var(--gap))); }
+  }
+  @keyframes marquee-vertical {
+    from { transform: translateY(0); }
+    to { transform: translateY(calc(-100% - var(--gap))); }
+  }
+  @keyframes shimmer-slide {
+    to { transform: translate(calc(100cqw - 100%), 0); }
+  }
+  @keyframes spin-around {
+    0% { transform: translateZ(0) rotate(0); }
+    15%, 35% { transform: translateZ(0) rotate(90deg); }
+    65%, 85% { transform: translateZ(0) rotate(270deg); }
+    100% { transform: translateZ(0) rotate(360deg); }
+  }
+  @keyframes shiny-text {
+    0%, 90%, 100% { background-position: calc(-100% - var(--shiny-width)) 0; }
+    30%, 60% { background-position: calc(100% + var(--shiny-width)) 0; }
+  }
+}
