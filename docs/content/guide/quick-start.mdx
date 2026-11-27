@@ -1,0 +1,180 @@
+---
+title: Quick start
+description: Add a target, discover it, run a safe scan, read the findings, and accept one — in the UI or on the CLI.
+pageType: doc-wide
+---
+
+import { Tab, Tabs } from '@rspress/core/theme';
+import { Demo } from '../../components/demos';
+
+# Quick start
+
+This walkthrough takes you from an empty inventory to a scanned target with its findings triaged. Every step can be done in the admin UI or with `reconctl`; pick a tab once and the rest of the page follows your choice.
+
+The screens below are redrawn from the admin app with sample data, so you can click through them here. Hostnames use `example.com`.
+
+## Before you start
+
+You need a running recon and the engines it will call. If you are building recon from source, follow [Development setup](./contributing) first.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+Start the server and open it in a browser:
+
+```bash
+reconctl serve
+```
+
+The UI is at `http://localhost:8280`. It talks to the same API the CLI uses, so anything you do in one shows up in the other.
+
+  </Tab>
+  <Tab label="CLI">
+
+Check which engines are installed and fetch the nuclei templates:
+
+```bash
+reconctl engine list --installed
+reconctl engine templates update
+```
+
+With no `--db-url` or `RECON_DB_URL`, `reconctl` starts an embedded Postgres, so there is nothing else to set up.
+
+  </Tab>
+</Tabs>
+
+:::warning
+Only scan hosts you own or are authorised to test. Stay on the `safe` profile until you have read [Safety notes](./safety).
+:::
+
+## 1. Add a target
+
+A target is one host or cloud scope. Its **class** says how exposed it is and decides which scans include it by default.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+<Demo screen="inventory" label="Redrawn Inventory tab with the Add target, Discover targets and Scan actions and a class filter" />
+
+Click **Add target**, enter `app.example.com`, choose class `non-prod` and profile `safe`, and save.
+
+  </Tab>
+  <Tab label="CLI">
+
+```bash
+reconctl target create host=app.example.com class=non-prod profiles=safe tags=app
+reconctl target get app.example.com
+```
+
+List fields such as `tags` and `profiles` take comma-separated values.
+
+  </Tab>
+</Tabs>
+
+See [Inventory and targets](./inventory) for classes, tags and the fields discovery owns.
+
+## 2. Discover what it exposes
+
+Discovery resolves DNS, finds open ports and probes HTTP, and writes what it saw onto the target. It also finds hosts you did not know about: they arrive as `unclassified`.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+On the **Inventory** tab, click **Discover targets** and choose the host or domain. When it finishes, filter by **unclassified** to review anything new.
+
+  </Tab>
+  <Tab label="CLI">
+
+```bash
+reconctl discover --host app.example.com
+reconctl discover --domain example.com          # whole domain, finds new hosts
+reconctl target list --class unclassified
+```
+
+  </Tab>
+</Tabs>
+
+## 3. Run a safe scan
+
+The `safe` nuclei profile checks TLS, headers, cookies, redirects and exposed services without fuzzing or brute force.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+Select the target on the **Inventory** tab and click **Scan**, then choose engine `nuclei` and profile `safe`. Progress streams into the page, and the run opens on the **Scans** tab when it finishes.
+
+<Demo screen="scans" label="Redrawn Scans tab with a list of runs and the selected run's findings grouped by check" />
+
+Click a run on the left to see its findings.
+
+  </Tab>
+  <Tab label="CLI">
+
+```bash
+reconctl scan --host app.example.com --profile safe
+reconctl scan list --since 24h
+reconctl finding list --scan <run-id>
+```
+
+`scan` runs discovery first and stops if discovery fails. Add `--json` to any command for machine-readable output.
+
+  </Tab>
+</Tabs>
+
+See [Scanning](./scanning) for engines, artifacts and reports.
+
+## 4. See what is still open
+
+Findings are history: what one run reported. **Finding states** are the present: for each resource and check, whether the problem is still open, was fixed, or was accepted.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+<Demo screen="resources" label="Redrawn Resources tab showing open, resolved, muted and manual states" />
+
+  </Tab>
+  <Tab label="CLI">
+
+```bash
+reconctl finding-state list                       # open by default
+reconctl finding-state list --status resolved
+reconctl resource list --status failing
+```
+
+  </Tab>
+</Tabs>
+
+nuclei never reports passes, so its findings stay open with an ageing **last seen** rather than resolving. Prowler and InSpec do report passes. See [Resources and finding states](./resources).
+
+## 5. Accept a finding with a mute rule
+
+Some findings are understood and accepted. A mute rule drops them from future runs and marks their state `muted`, so they stop showing as open without looking clean.
+
+<Tabs groupId="interface">
+  <Tab label="UI">
+
+<Demo screen="mute" label="Redrawn mute rule form with a What would this hide? preview" />
+
+Click **What would this hide?** in the redrawn form above to see the preview step.
+
+  </Tab>
+  <Tab label="CLI">
+
+```bash
+reconctl mute create name=accepted-open-redirect templates=open-redirect engines=nuclei \
+    targets=app.example.com comment='Redirect target is allow-listed server-side'
+reconctl mute preview accepted-open-redirect
+```
+
+To mute from an existing finding instead, use `reconctl finding mute <finding-id>`.
+
+  </Tab>
+</Tabs>
+
+Preview every rule before relying on it: a muted finding is dropped, not marked, so the preview is the only way to see what a rule removes. See [Muting findings](./muting).
+
+## Next steps
+
+- [Compliance benchmarks](./compliance) — add a cloud project and run Prowler or CIS benchmarks against it.
+- [Syncing to Mission Control](./mission-control) — push current finding states as insights.
+- [CLI reference](../reference/cli) — every command and filter.
