@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	dutymodels "github.com/flanksource/duty/models"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -83,10 +83,10 @@ var _ = Describe("current state to insight", func() {
 			Expect(err).ToNot(HaveOccurred())
 			Expect(analysis.Status).To(Equal(expected))
 		},
-		Entry("open", api.StatusOpen, dutymodels.AnalysisStatusOpen),
-		Entry("manual remains actionable", api.StatusManual, dutymodels.AnalysisStatusOpen),
-		Entry("resolved closes", api.StatusResolved, dutymodels.AnalysisStatusResolved),
-		Entry("muted silences", api.StatusMuted, dutymodels.AnalysisStatusSilenced),
+		Entry("open", api.StatusOpen, clientapi.AnalysisStatusOpen),
+		Entry("manual remains actionable", api.StatusManual, clientapi.AnalysisStatusOpen),
+		Entry("resolved closes", api.StatusResolved, clientapi.AnalysisStatusResolved),
+		Entry("muted silences", api.StatusMuted, clientapi.AnalysisStatusSilenced),
 	)
 
 	It("uses ledger timestamps and carries resource identity", func() {

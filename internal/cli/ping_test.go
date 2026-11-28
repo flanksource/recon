@@ -131,7 +131,7 @@ var _ = Describe("reconctl ping", Ordered, func() {
 		originalRender := entity.RenderResult
 		DeferCleanup(func() { entity.RenderResult = originalRender })
 		var rendered any
-		entity.RenderResult = func(result any) error {
+		entity.RenderResult = func(_ context.Context, result any) error {
 			rendered = result
 			return nil
 		}

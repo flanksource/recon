@@ -70,7 +70,7 @@ var _ = Describe("Prowler native credentials", func() {
 })
 
 func connectionContext(model commonsmodels.Connection) dbcontext.Context {
-	return dbcontext.NewContext(context.Background()).WithConnectionResolver(func(reference string) (*commonsmodels.Connection, error) {
+	return dbcontext.NewContext(context.Background()).WithConnectionResolver(func(_ dbcontext.Context, reference string) (*commonsmodels.Connection, error) {
 		Expect(reference).To(Equal("connection://" + model.Name))
 		copy := model
 		return &copy, nil

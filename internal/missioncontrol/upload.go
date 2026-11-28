@@ -7,9 +7,8 @@ import (
 	"sort"
 	"strings"
 
-	dutymodels "github.com/flanksource/duty/models"
-	"github.com/flanksource/duty/upstream"
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 
 	"github.com/flanksource/recon/internal/api"
@@ -69,7 +68,7 @@ type PinStore interface {
 }
 
 type Uploader struct {
-	Client   *sdk.Client
+	Client   *mcclient.Client
 	Resolver *Resolver
 	Pins     PinStore
 	Server   string
@@ -80,10 +79,10 @@ type Uploader struct {
 // and no more, which is what makes the preview and the sync agree.
 type Plan struct {
 	Result   api.InsightSync
-	Analyses []dutymodels.ConfigAnalysis
-	// Pins are the links this run used, persisted only after the insights land.
-	Pins       map[string]api.ConfigPin
-	ClearLinks []string
+	Analyses []clientapi.ConfigAnalysis
+	// Pins are the choices this run made, to be remembered against the resources
+	// they were made for once the insights actually land.
+	Pins map[string]api.ConfigPin
 }
 
 // Sync previews the given states and, unless this is a dry run or the policy
@@ -158,7 +157,7 @@ func (u *Uploader) Plan(
 		},
 		Pins: map[string]api.ConfigPin{},
 	}
-	analyses := map[string]dutymodels.ConfigAnalysis{}
+	analyses := map[string]clientapi.ConfigAnalysis{}
 	configs := map[string]*api.InsightConfig{}
 	ambiguities := newAmbiguities()
 	clearLinks := map[string]bool{}
@@ -262,6 +261,13 @@ func (u *Uploader) Push(ctx context.Context, plan *Plan, options SyncOptions) (a
 		}
 		plan.Result.Pushed = len(plan.Analyses)
 	}
+	report(options.Progress, Progress{Phase: PhasePush, Total: len(plan.Analyses)})
+	if err := u.Client.PushUpstream(ctx, plan.Result.Agent, &clientapi.PushData{
+		ConfigAnalysis: plan.Analyses,
+	}); err != nil {
+		return plan.Result, fmt.Errorf("push %d insights to %s: %w", len(plan.Analyses), u.Server, err)
+	}
+	plan.Result.Pushed = len(plan.Analyses)
 
 	// Written only now: a link must never describe insights the destination did
 	// not accept. Set before clearing disjoint stale links so a failed local write
@@ -438,13 +444,13 @@ func targetOf(state api.InsightState) string {
 }
 
 func recordAnalysis(
-	analyses map[string]dutymodels.ConfigAnalysis,
+	analyses map[string]clientapi.ConfigAnalysis,
 	state api.InsightState,
 	config uuid.UUID,
-) (dutymodels.ConfigAnalysis, error) {
+) (clientapi.ConfigAnalysis, error) {
 	analysis, err := StateAnalysis(state, config)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, err
+		return clientapi.ConfigAnalysis{}, err
 	}
 	_, err = recordPreparedAnalysis(analyses, state, analysis)
 	return analysis, err
@@ -457,7 +463,7 @@ func recordPreparedAnalysis(
 ) (bool, error) {
 	id := analysis.ID.String()
 	if existing, found := analyses[id]; found && !reflect.DeepEqual(existing, analysis) {
-		return false, fmt.Errorf("insight identity collision %s for %s/%s",
+		return clientapi.ConfigAnalysis{}, fmt.Errorf("insight identity collision %s for %s/%s",
 			id, state.State.Engine, state.State.CheckID)
 	} else if found {
 		return false, nil
@@ -466,13 +472,13 @@ func recordPreparedAnalysis(
 	return true, nil
 }
 
-func count(result *api.InsightSync, analysis dutymodels.ConfigAnalysis, match Match) {
+func count(result *api.InsightSync, analysis clientapi.ConfigAnalysis, match Match) {
 	switch analysis.Status {
-	case dutymodels.AnalysisStatusOpen:
+	case clientapi.AnalysisStatusOpen:
 		result.Open++
-	case dutymodels.AnalysisStatusResolved:
+	case clientapi.AnalysisStatusResolved:
 		result.Resolved++
-	case dutymodels.AnalysisStatusSilenced:
+	case clientapi.AnalysisStatusSilenced:
 		result.Silenced++
 	}
 	if match.RolledUp {
@@ -510,8 +516,8 @@ func sortedConfigs(configs map[string]*api.InsightConfig) []api.InsightConfig {
 	return out
 }
 
-func sortedAnalyses(analyses map[string]dutymodels.ConfigAnalysis) []dutymodels.ConfigAnalysis {
-	out := make([]dutymodels.ConfigAnalysis, 0, len(analyses))
+func sortedAnalyses(analyses map[string]clientapi.ConfigAnalysis) []clientapi.ConfigAnalysis {
+	out := make([]clientapi.ConfigAnalysis, 0, len(analyses))
 	for _, analysis := range analyses {
 		out = append(out, analysis)
 	}
