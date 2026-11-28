@@ -276,7 +276,8 @@ func (s *session) TaskDetails() clickyexec.ExecTaskDetails {
 		details.ExitCode = 1
 	}
 	if !s.finished.IsZero() {
-		details.Duration = s.finished.Sub(s.started)
+		finished := s.finished
+		details.Finished = &finished
 	}
 	return details
 }

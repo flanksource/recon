@@ -7,10 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 
-	dutymodels "github.com/flanksource/duty/models"
-	"github.com/flanksource/duty/query"
-	"github.com/flanksource/duty/upstream"
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 	. "github.com/onsi/ginkgo/v2"
@@ -23,33 +21,33 @@ import (
 
 type catalog struct {
 	server        *httptest.Server
-	items         []dutymodels.ConfigItem
+	items         []clientapi.ConfigItem
 	searches      []string
 	searchAgents  []string
 	searchDeleted []bool
-	pushes        [][]dutymodels.ConfigAnalysis
+	pushes        [][]clientapi.ConfigAnalysis
 	pushAgent     string
 	pushFails     bool
 }
 
-func newCatalog(items ...dutymodels.ConfigItem) *catalog {
+func newCatalog(items ...clientapi.ConfigItem) *catalog {
 	c := &catalog{items: items}
 	c.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/resources/search":
-			var request query.SearchResourcesRequest
+			var request clientapi.SearchResourcesRequest
 			Expect(json.NewDecoder(r.Body).Decode(&request)).To(Succeed())
 			search := request.Configs[0].Search
 			c.searches = append(c.searches, search)
 			c.searchAgents = append(c.searchAgents, request.Configs[0].Agent)
 			c.searchDeleted = append(c.searchDeleted, request.Configs[0].IncludeDeleted)
-			selected := make([]query.SelectedResource, 0, len(c.items))
+			selected := make([]clientapi.SelectedResource, 0, len(c.items))
 			for _, item := range c.items {
-				selected = append(selected, query.SelectedResource{
+				selected = append(selected, clientapi.SelectedResource{
 					ID: item.ID.String(), Name: lo.FromPtr(item.Name), Type: lo.FromPtr(item.Type),
 				})
 			}
-			writeJSON(w, query.SearchResourcesResponse{Configs: selected})
+			writeJSON(w, clientapi.SearchResourcesResponse{Configs: selected})
 		case "/db/config_items":
 			writeJSON(w, c.byIDs(r.URL.Query().Get("id")))
 		case "/upstream/push":
@@ -57,9 +55,9 @@ func newCatalog(items ...dutymodels.ConfigItem) *catalog {
 				w.WriteHeader(http.StatusForbidden)
 				return
 			}
-			var batch upstream.PushData
+			var batch clientapi.PushData
 			Expect(json.NewDecoder(r.Body).Decode(&batch)).To(Succeed())
-			c.pushAgent = r.URL.Query().Get(upstream.AgentNameQueryParam)
+			c.pushAgent = r.URL.Query().Get(clientapi.AgentNameQueryParam)
 			c.pushes = append(c.pushes, batch.ConfigAnalysis)
 			w.WriteHeader(http.StatusOK)
 		default:
@@ -69,11 +67,11 @@ func newCatalog(items ...dutymodels.ConfigItem) *catalog {
 	return c
 }
 
-func (c *catalog) client() *sdk.Client { return sdk.New(c.server.URL, "token") }
+func (c *catalog) client() *mcclient.Client { return mcclient.New(c.server.URL, "token") }
 
-func (c *catalog) byIDs(filter string) []dutymodels.ConfigItem {
+func (c *catalog) byIDs(filter string) []clientapi.ConfigItem {
 	wanted := strings.Split(strings.Trim(strings.TrimPrefix(filter, "in."), "()"), ",")
-	var out []dutymodels.ConfigItem
+	var out []clientapi.ConfigItem
 	for _, item := range c.items {
 		if lo.Contains(wanted, item.ID.String()) {
 			out = append(out, item)
@@ -87,8 +85,8 @@ func writeJSON(w http.ResponseWriter, body any) {
 	Expect(json.NewEncoder(w).Encode(body)).To(Succeed())
 }
 
-func configItem(id, name, configType string, externalIDs ...string) dutymodels.ConfigItem {
-	return dutymodels.ConfigItem{
+func configItem(id, name, configType string, externalIDs ...string) clientapi.ConfigItem {
+	return clientapi.ConfigItem{
 		ID: uuid.MustParse(id), Name: lo.ToPtr(name), Type: lo.ToPtr(configType),
 		ExternalID: pq.StringArray(externalIDs),
 	}
@@ -96,7 +94,7 @@ func configItem(id, name, configType string, externalIDs ...string) dutymodels.C
 
 // under nests an item beneath a root, the way the catalog's materialised path
 // records containment: a dot-separated chain of ids from the root down.
-func under(item dutymodels.ConfigItem, root string) dutymodels.ConfigItem {
+func under(item clientapi.ConfigItem, root string) clientapi.ConfigItem {
 	item.ParentID = lo.ToPtr(uuid.MustParse(root))
 	item.Path = root + "." + item.ID.String()
 	return item

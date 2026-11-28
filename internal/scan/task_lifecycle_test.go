@@ -217,7 +217,7 @@ var _ = Describe("scan task lifecycle", func() {
 
 		updateTaskProgress(queued.Task, &api.ScanStats{Percent: 9223372036854775808})
 		snapshot := task.SnapshotByID(queue.group.ID())[1]
-		Expect([]int{snapshot.Progress, snapshot.MaxValue}).To(Equal([]int{0, 100}))
+		Expect([]int{snapshot.Progress, snapshot.MaxValue}).To(Equal([]int{0, 0}), "an overflowing percentage must leave the task without progress")
 
 		close(release)
 		Eventually(queued.Status).Should(Equal(task.StatusSuccess))
