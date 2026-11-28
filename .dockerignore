@@ -1,0 +1,14 @@
+**
+!Dockerfile
+!app/
+!app/reports/
+!app/reports/*.ts
+!app/reports/*.tsx
+!app/reports/package.json
+!app/reports/sample-compliance.json
+app/reports/*.test.*
+app/reports/samples.ts
+!deploy/
+!deploy/reports/
+!deploy/reports/index.html
+!deploy/reports/nginx.conf

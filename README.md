@@ -19,12 +19,12 @@ nuclei/
     inventory.schema.json   Draft 2020-12 manifest schema
     target.schema.json      Draft 2020-12 target schema
     targets/<fqdn>.json     one canonical document per target
-  config/
-    safe.yaml               non-intrusive profile (prod-safe)
-    full.yaml               DAST/fuzzing profile (gated)
-    discovery.naabu.yaml    bounded port-discovery profile
-    discovery.httpx.yaml    HTTP metadata and login discovery profile
-    discovery-paths.txt     safe paths checked on live HTTP origins
+  config/                   Taskfile (`task scan:*`) configurations; reconctl reads profiles from the database
+    safe.yaml               non-intrusive nuclei configuration (prod-safe)
+    full.yaml               DAST/fuzzing nuclei configuration (gated)
+    discovery.naabu.yaml    bounded port-discovery configuration
+    discovery.httpx.yaml    HTTP metadata and login discovery configuration
+    discovery-paths.txt     safe paths the Taskfile's httpx run checks on live HTTP origins
     nuclei-ignore           extra tag/id excludes
   templates/
     baseline/               our own TLS + header + cookie + redirect standard
@@ -68,6 +68,10 @@ task scan:takeover                # dangling-CNAME check across all + deactivate
 task targets:discover             # refresh discovery + drift report
 task app:dev                      # admin UI: tag/bulk-edit targets, see observed state
 ```
+
+## Deploy completed reports
+
+The [report image and Helm chart](charts/recon-reports/README.md) serve exported HTML and PDF reports from a read-only directory. The Dockerfile also provides an HTML renderer with the existing Recon report template and its dependencies installed at build time.
 
 ## Admin app
 
@@ -174,14 +178,17 @@ correctly, by reading the provider's own APIs with credentials.
 
 ```bash
 reconctl engine install inspec           # installs system-wide; prompts for sudo
-reconctl target create host=my-project kind=gcp-project class=prod profiles=gcp-cis
-reconctl scan --engine inspec --host my-project
+reconctl target create kind=provider-context id=gcp-prod provider=gcp credentialMode=ambient \
+    class=prod 'arguments={"project-ids":["my-project"]}'
+reconctl scan --engine inspec --id gcp-prod
 ```
 
 A cloud account is an inventory target like any other — classified, tagged and
-filterable — but with `kind: gcp-project` rather than `host`. It has no address
-and no ports, so discovery, liveness probes and endpoint-driven scans skip it;
-`reconctl target list --kind gcp-project` lists them.
+filterable — but with `kind: provider-context` rather than `host`. InSpec audits
+each GCP project in the `project-ids` argument of a `gcp` provider context. A
+provider context has no address and no ports, so discovery, liveness probes and
+endpoint-driven scans skip it; `reconctl target list --kind provider-context`
+lists them.
 
 Findings land in the same table as everything else. Only failed and errored
 controls become findings: a benchmark produces a few hundred results of which
@@ -242,6 +249,12 @@ hand-edit `.gen/` — regenerate it.
 
 ## Profiles
 
+`reconctl` reads engine profiles from the database: each engine's built-ins
+(nuclei's `safe` and `full` among them) are seeded on first use and never
+overwritten, so edits survive upgrades. `reconctl profile list` shows them, and a
+`full` scan of production, public or unclassified targets needs `--confirm`. The
+files below configure the Taskfile's `task scan:*` and discovery runs.
+
 - **safe** (`config/safe.yaml`) — `dns,ssl,tcp,http`, severity `low`+, rate-limited to
   50 req/s, **no fuzzing, no DAST, no brute-force, no DoS**. Safe against production.
 - **full** (`config/full.yaml`) — adds `-dast` fuzzing (SQLi/XSS/SSTI/traversal) and
@@ -261,8 +274,9 @@ safe paths in `config/discovery-paths.txt`, collecting status, response time, re
 headers, and application metadata. The discovery runner still owns its input files and
 machine-readable JSON output flags.
 
-Every scan sends `User-Agent: flanksource-security-scan/nuclei` and
-`X-Flanksource-Scan`, so its requests are attributable in `telemetry.nginx_access_logs`
+The Taskfile's nuclei configurations send `User-Agent: flanksource-security-scan/nuclei` and
+`X-Flanksource-Scan` (set `header` on a database profile to do the same for `reconctl`
+scans), so their requests are attributable in `telemetry.nginx_access_logs`
 (the `client_ip` column added in `clickhouse/schema/001-nginx-access-logs-client-ip.sql`).
 
 ## Muting findings
@@ -357,7 +371,7 @@ reconctl discover list
 
 reconctl scan --host api.flanksource.com --profile safe
 reconctl scan --selector 'env=prod' --profile safe
-reconctl scan --engine inspec --kind gcp-project
+reconctl scan --engine inspec --kind provider-context --provider gcp
 reconctl scan list
 ```
 
