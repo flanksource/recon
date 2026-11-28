@@ -248,3 +248,35 @@ tasks:
     cmds:
       - pnpm lint
       - pnpm typecheck
+
+  docs:install:
+    desc: Install the Rspress documentation site dependencies (pnpm).
+    dir: docs
+    cmds:
+      - pnpm install
+
+  docs:dev:
+    desc: Run the Rspress documentation site with live reload.
+    dir: docs
+    cmds:
+      - pnpm dev
+
+  docs:build:
+    desc: Build the documentation site to docs/doc_build.
+    dir: docs
+    cmds:
+      - pnpm build
+
+  docs:preview:
+    desc: Serve the built documentation site locally.
+    dir: docs
+    cmds:
+      - pnpm preview
+
+  docs:diagrams:
+    desc: Re-render the facet diagrams embedded in the docs into docs/content/public/diagrams.
+    # docs/diagrams is its own facet consumer root, so facet resolves its own
+    # Tailwind rather than the site's.
+    dir: docs/diagrams
+    cmds:
+      - facet html how-recon-works.tsx --live -o ../content/public/diagrams
