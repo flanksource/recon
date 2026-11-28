@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"github.com/flanksource/clicky/route"
 	"github.com/flanksource/clicky/rpc"
 	"github.com/flanksource/clicky/task"
 	"github.com/spf13/cobra"
@@ -104,7 +105,8 @@ func Handler(config Config) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	task.RegisterHandlers(mux, "/api/v1")
+	router := route.NewRouter(mux)
+	task.RegisterHandlers(router, "/api/v1")
 	if contextFactory != nil {
 		registerSecretCatalogs(mux, secretCatalogOptions{
 			Context: contextFactory, OnePassword: config.OnePassword,
@@ -160,7 +162,7 @@ func Handler(config Config) http.Handler {
 	if !serveConfig.SkipHealth {
 		mux.HandleFunc("/health", swagger.HandleHealth)
 	}
-	swagger.RegisterExecutionRoutes(mux)
+	swagger.RegisterExecutionRoutes(router)
 
 	httpapi.RegisterSchema(mux)
 	httpapi.RegisterTemplatePreview(mux, config.Registry)

@@ -39,8 +39,12 @@ func Options() []migrate.Option {
 		migrate.WithDir(Dir),
 		migrate.WithName(Name),
 		migrate.WithExclude(excluded...),
-		// WithTableDrops is deliberately absent: drops stay suppressed, so a
-		// mistake in the HCL cannot silently delete the inventory.
+		// The migrator suppresses every drop without this, columns included, and
+		// the schema's upgrades depend on dropping columns (the legacy findings
+		// shape in 022/023). It also allows table drops: recon owns its database,
+		// and migrate_test pins the full table list, so an HCL change that would
+		// delete a table fails there first.
+		migrate.WithDrops(),
 	}
 }
 

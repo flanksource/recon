@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
 )
 
 // LinkedConfig is the authoritative catalog item a recon resource is pinned to.
@@ -21,7 +21,7 @@ type LinkedConfig struct {
 // Server are injectable for tests; production resolves both from Context.
 type ConfigLookupOptions struct {
 	Context string
-	Client  *sdk.Client
+	Client  *mcclient.Client
 	Server  string
 	ID      string
 }
@@ -34,7 +34,7 @@ func LookupConfig(ctx context.Context, options ConfigLookupOptions) (*LinkedConf
 	client := options.Client
 	server := options.Server
 	if client == nil {
-		var configured *sdk.Client
+		var configured *mcclient.Client
 		var err error
 		configured, contextConfig, err := newClient(options.Context)
 		if err != nil {

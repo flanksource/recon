@@ -5,10 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	dutymodels "github.com/flanksource/duty/models"
-	"github.com/flanksource/duty/query"
-	dutytypes "github.com/flanksource/duty/types"
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 
 	"github.com/flanksource/recon/internal/api"
@@ -99,7 +97,7 @@ type lookup struct {
 // and Mission Control rejects the whole query with `invalid agent` until the
 // name exists upstream.
 type Resolver struct {
-	client *sdk.Client
+	client *mcclient.Client
 
 	// Choices attach an ambiguous identity to one of the config items offered
 	// for it. Keyed by the identity, because one account or cluster is the
@@ -107,14 +105,14 @@ type Resolver struct {
 	Choices map[string]uuid.UUID
 
 	cache map[string]lookup
-	items map[uuid.UUID]*dutymodels.ConfigItem
+	items map[uuid.UUID]*clientapi.ConfigItem
 }
 
-func NewResolver(client *sdk.Client) *Resolver {
+func NewResolver(client *mcclient.Client) *Resolver {
 	return &Resolver{
 		client: client,
 		cache:  map[string]lookup{},
-		items:  map[uuid.UUID]*dutymodels.ConfigItem{},
+		items:  map[uuid.UUID]*clientapi.ConfigItem{},
 	}
 }
 
@@ -299,9 +297,9 @@ func (r *Resolver) lookupCandidate(ctx context.Context, candidate Candidate) (lo
 			candidate.Type, candidate.Value, candidate.Type, candidate.Value)
 	}
 
-	resp, err := r.client.SearchCatalog(ctx, query.SearchResourcesRequest{
+	resp, err := r.client.SearchCatalog(ctx, clientapi.SearchResourcesRequest{
 		Limit: resolveLimit,
-		Configs: []dutytypes.ResourceSelector{{
+		Configs: []clientapi.ResourceSelector{{
 			Search:         search,
 			IncludeDeleted: true,
 		}},
@@ -319,7 +317,7 @@ func (r *Resolver) lookupCandidate(ctx context.Context, candidate Candidate) (lo
 		return lookup{}, fmt.Errorf("read the catalog items matching %q: %w", candidate.Value, err)
 	}
 
-	var exact []dutymodels.ConfigItem
+	var exact []clientapi.ConfigItem
 	for _, item := range items {
 		r.items[item.ID] = &item
 		if identifies(item, candidate) {
@@ -349,7 +347,7 @@ func (r *Resolver) lookupCandidate(ctx context.Context, candidate Candidate) (lo
 // configItem reads one config item by id, memoised for the life of the upload.
 // A missing item is nil rather than an error: the id came from a stored choice
 // or a parent reference, and either can name something no longer in the catalog.
-func (r *Resolver) configItem(ctx context.Context, id uuid.UUID) (*dutymodels.ConfigItem, error) {
+func (r *Resolver) configItem(ctx context.Context, id uuid.UUID) (*clientapi.ConfigItem, error) {
 	if cached, found := r.items[id]; found {
 		return cached, nil
 	}
@@ -368,7 +366,7 @@ func (r *Resolver) configItem(ctx context.Context, id uuid.UUID) (*dutymodels.Co
 
 // identifies confirms the server's candidate really carries the identity, which
 // the LIKE narrowing only approximates.
-func identifies(item dutymodels.ConfigItem, candidate Candidate) bool {
+func identifies(item clientapi.ConfigItem, candidate Candidate) bool {
 	if candidate.Type != "" && !strings.EqualFold(derefString(item.Type), candidate.Type) {
 		return false
 	}

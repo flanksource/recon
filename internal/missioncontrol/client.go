@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/flanksource/incident-commander/clientcmd/mccontext"
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
 )
 
 // NewUploader binds an uploader to a faro context.
@@ -26,7 +26,7 @@ func NewUploader(contextName string) (*Uploader, error) {
 	}, nil
 }
 
-func newClient(contextName string) (*sdk.Client, *mccontext.MCContext, error) {
+func newClient(contextName string) (*mcclient.Client, *mccontext.MCContext, error) {
 	config, err := mccontext.LoadConfig()
 	if err != nil {
 		return nil, nil, fmt.Errorf("read the Mission Control client config: %w", err)
@@ -47,10 +47,10 @@ func newClient(contextName string) (*sdk.Client, *mccontext.MCContext, error) {
 			context.Name, context.Server)
 	}
 
-	return sdk.New(
+	return mcclient.New(
 		context.Server,
 		context.AccessToken(),
-		sdk.WithTokenProvider(mccontext.ContextTokenProvider(context)),
-		sdk.WithRetry(mccontext.RetryAttempts, mccontext.RetryDelay),
+		mcclient.WithTokenProvider(mccontext.ContextTokenProvider(context)),
+		mcclient.WithRetry(mccontext.RetryAttempts, mccontext.RetryDelay),
 	), context, nil
 }
