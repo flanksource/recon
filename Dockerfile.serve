@@ -1,0 +1,96 @@
+# syntax=docker/dockerfile:1.7
+
+# reconctl with every engine and the latest nuclei templates, running `serve`.
+#
+#   docker build -f Dockerfile.serve -t recon .
+#   docker run --rm -p 8280:8280 -v recon-data:/data recon
+#
+# Templates and engine releases are resolved when the layer is built, so pass a
+# changing value to refresh them past the layer cache:
+#   docker build -f Dockerfile.serve --build-arg REFRESH=$(date +%s) -t recon .
+# Pass a token to avoid GitHub release API rate limits while engines install:
+#   docker build -f Dockerfile.serve --secret id=github_token,env=GITHUB_TOKEN -t recon .
+#
+# By default the database is an embedded Postgres under /data. Set RECON_DB_URL
+# to use an external one instead.
+
+ARG GO_VERSION=1.27
+ARG NODE_VERSION=24
+ARG PYTHON_VERSION=3.12
+ARG PNPM_VERSION=11.22.0
+
+FROM node:${NODE_VERSION}-bookworm-slim AS ui
+ARG PNPM_VERSION
+RUN npm install --global pnpm@${PNPM_VERSION}
+WORKDIR /src/app
+COPY app/package.json app/pnpm-lock.yaml app/pnpm-workspace.yaml ./
+# pnpm 11 fails the install when a dependency's build script is unapproved, and
+# app/pnpm-workspace.yaml still holds a placeholder for esbuild. esbuild ships a
+# prebuilt binary per platform, so its postinstall is not needed to build.
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
+    pnpm install --frozen-lockfile --config.strictDepBuilds=false
+COPY app/ ./
+RUN pnpm build
+
+FROM golang:${GO_VERSION}-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY . .
+COPY --from=ui /src/app/dist ./app/dist
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go build -trimpath -o /out/reconctl ./cmd/reconctl
+
+# Prowler is a Python tool recon only locates on PATH, so it is installed from the
+# commit the embedded catalogue and argument schema were generated against.
+FROM python:${PYTHON_VERSION}-slim-bookworm AS prowler
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+COPY internal/engines/scan/prowler/catalog/types.go /tmp/types.go
+RUN python -m venv /opt/prowler \
+    && commit="$(sed -n 's/.*PinnedCommit *= *"\([0-9a-f]\{40\}\)".*/\1/p' /tmp/types.go)" \
+    && test -n "$commit" \
+    && /opt/prowler/bin/pip install --no-cache-dir "git+https://github.com/prowler-cloud/prowler.git@${commit}"
+
+FROM python:${PYTHON_VERSION}-slim-bookworm
+ARG REFRESH=0
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --uid 10001 --create-home --home-dir /home/recon --shell /usr/sbin/nologin recon \
+    && mkdir -p /opt/recon/bin /data \
+    && chown -R recon:recon /opt/recon /data
+
+COPY --from=prowler /opt/prowler /opt/prowler
+COPY --from=build /out/reconctl /usr/local/bin/reconctl
+
+ENV HOME=/home/recon \
+    PATH=/opt/recon/bin:/opt/prowler/bin:/usr/local/bin:/usr/bin:/bin
+
+# Managed engines (trivy, cinc-auditor, the ProjectDiscovery tools) are installed
+# as root because cinc-auditor resolves to an operating-system package; the
+# binaries it drops into /opt/recon/bin are world-executable. Prowler has to
+# already be on PATH, which makes this step also prove the venv works.
+RUN --mount=type=secret,id=github_token,required=false \
+    echo "engines refresh: ${REFRESH}" \
+    && if [ -s /run/secrets/github_token ]; then export GITHUB_TOKEN="$(cat /run/secrets/github_token)"; fi \
+    && reconctl engine install --bin-dir /opt/recon/bin
+
+# Run as the service user so the nuclei corpus and the embedded Postgres
+# distribution land in the home directory that will own them at runtime. Postgres
+# refuses to start as root.
+USER recon
+RUN --mount=type=secret,id=github_token,required=false \
+    echo "templates refresh: ${REFRESH}" \
+    && if [ -s /run/secrets/github_token ]; then export GITHUB_TOKEN="$(cat /run/secrets/github_token)"; fi \
+    && reconctl engine templates update \
+    && reconctl db url --data-dir /tmp/warm-postgres >/dev/null \
+    && rm -rf /tmp/warm-postgres
+
+WORKDIR /data
+VOLUME /data
+EXPOSE 8280
+ENTRYPOINT ["reconctl"]
+CMD ["serve", "--host", "0.0.0.0", "--port", "8280", "--bin-dir", "/opt/recon/bin", "--data-dir", "/data/postgres", "--root", "/data"]
