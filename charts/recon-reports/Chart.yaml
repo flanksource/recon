@@ -1,6 +1,0 @@
-apiVersion: v2
-name: recon-reports
-description: Serve completed Recon reports from a read-only volume
-type: application
-version: 0.1.0
-appVersion: "0.1.0"

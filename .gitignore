@@ -30,6 +30,9 @@
 /docs/diagrams/.facet/
 /docs/diagrams/node_modules/
 
+# Helm subchart archives fetched by `helm dependency update`; Chart.lock pins them.
+/charts/*/charts/
+
 # The repository skill moved to .agents; keep any legacy Claude state local.
 /.claude/
 

@@ -461,9 +461,6 @@ export function ScanDetailView({
               defaultSort={{ key: "severity" }}
               groupingModes={FINDING_GROUPING_MODES}
               defaultGroupingMode="type"
-              // A pentest run reports hundreds of findings; rendering them all on
-              // first paint locks the tab up for seconds.
-              clientReveal={{ batchSize: 100 }}
             emptyMessage="No findings in this scan."
             detailStyle="row"
             renderExpandedRow={(row) => (

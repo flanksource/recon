@@ -26,6 +26,10 @@ import (
 type Provisioner struct {
 	BinDir string
 	AppDir string
+	// AssumeYes accepts deps' confirmation for engines that install as an
+	// operating-system package (cinc-auditor), which it otherwise refuses
+	// without a terminal to ask on.
+	AssumeYes bool
 
 	once       sync.Once
 	registered error
@@ -100,6 +104,7 @@ func (p *Provisioner) Install(ctx context.Context, spec Spec, all []Spec) (strin
 	result, err := deps.InstallWithContext(ctx, spec.Install.Name, version,
 		deps.WithBinDir(p.BinDir),
 		deps.WithAppDir(p.AppDir),
+		deps.WithAssumeYes(p.AssumeYes),
 	)
 	if err != nil {
 		return "", fmt.Errorf("install %s: %w", spec.Name, err)

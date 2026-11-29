@@ -1,34 +1,36 @@
 # syntax=docker/dockerfile:1.7
 
-# reconctl with every engine and the latest nuclei templates, running `serve`.
+# reconctl with every engine and the latest nuclei templates. The entrypoint is
+# reconctl and the default command is `serve`; pass another subcommand to run it
+# instead (`docker run --rm recon engine list`).
 #
-#   docker build -f Dockerfile.serve -t recon .
+#   docker build -t recon .
 #   docker run --rm -p 8280:8280 -v recon-data:/data recon
 #
 # Templates and engine releases are resolved when the layer is built, so pass a
 # changing value to refresh them past the layer cache:
-#   docker build -f Dockerfile.serve --build-arg REFRESH=$(date +%s) -t recon .
+#   docker build --build-arg REFRESH=$(date +%s) -t recon .
 # Pass a token to avoid GitHub release API rate limits while engines install:
-#   docker build -f Dockerfile.serve --secret id=github_token,env=GITHUB_TOKEN -t recon .
+#   docker build --secret id=github_token,env=GITHUB_TOKEN -t recon .
 #
 # By default the database is an embedded Postgres under /data. Set RECON_DB_URL
-# to use an external one instead.
+# to use an external one instead. Report export runs the bundled facet CLI; set
+# FACET_URL to a facet server (`facet serve`) so it renders there, because the
+# image carries no Chromium of its own.
 
-ARG GO_VERSION=1.27
+ARG GO_VERSION=1.27.4
 ARG NODE_VERSION=24
 ARG PYTHON_VERSION=3.12
 ARG PNPM_VERSION=11.22.0
+ARG FACET_VERSION=0.1.75
 
 FROM node:${NODE_VERSION}-bookworm-slim AS ui
 ARG PNPM_VERSION
 RUN npm install --global pnpm@${PNPM_VERSION}
 WORKDIR /src/app
 COPY app/package.json app/pnpm-lock.yaml app/pnpm-workspace.yaml ./
-# pnpm 11 fails the install when a dependency's build script is unapproved, and
-# app/pnpm-workspace.yaml still holds a placeholder for esbuild. esbuild ships a
-# prebuilt binary per platform, so its postinstall is not needed to build.
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
-    pnpm install --frozen-lockfile --config.strictDepBuilds=false
+    pnpm install --frozen-lockfile
 COPY app/ ./
 RUN pnpm build
 
@@ -53,6 +55,27 @@ RUN python -m venv /opt/prowler \
     && test -n "$commit" \
     && /opt/prowler/bin/pip install --no-cache-dir "git+https://github.com/prowler-cloud/prowler.git@${commit}"
 
+# The facet release binary is a glibc Node SEA, so it runs on this bookworm base
+# where the musl build inside ghcr.io/flanksource/facet would not. Digests are the
+# ones GitHub records for the v${FACET_VERSION} release assets; bump them with it.
+FROM debian:bookworm-slim AS facet
+ARG FACET_VERSION
+ARG TARGETARCH
+ARG FACET_SHA256_AMD64=3c7c0c6c4d8a4d898ac0f7f3ae2386dd3554b7bae81b930741c4e4237b6d786d
+ARG FACET_SHA256_ARM64=d7579d3ab426d26a7a420b9514c8c6195ff470c4b5f65ba83aa7672d5d575ab7
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN case "${TARGETARCH}" in \
+        amd64) asset=facet-linux-x64; digest="${FACET_SHA256_AMD64}" ;; \
+        arm64) asset=facet-linux-arm64; digest="${FACET_SHA256_ARM64}" ;; \
+        *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /usr/local/bin/facet "https://github.com/flanksource/facet/releases/download/v${FACET_VERSION}/${asset}" \
+    && echo "${digest}  /usr/local/bin/facet" | sha256sum -c - \
+    && chmod 0755 /usr/local/bin/facet \
+    && facet --version
+
 FROM python:${PYTHON_VERSION}-slim-bookworm
 ARG REFRESH=0
 
@@ -65,9 +88,10 @@ RUN apt-get update \
 
 COPY --from=prowler /opt/prowler /opt/prowler
 COPY --from=build /out/reconctl /usr/local/bin/reconctl
+COPY --from=facet /usr/local/bin/facet /usr/local/bin/facet
 
 ENV HOME=/home/recon \
-    PATH=/opt/recon/bin:/opt/prowler/bin:/usr/local/bin:/usr/bin:/bin
+    PATH=/opt/recon/bin:/opt/prowler/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Managed engines (trivy, cinc-auditor, the ProjectDiscovery tools) are installed
 # as root because cinc-auditor resolves to an operating-system package; the
@@ -76,7 +100,8 @@ ENV HOME=/home/recon \
 RUN --mount=type=secret,id=github_token,required=false \
     echo "engines refresh: ${REFRESH}" \
     && if [ -s /run/secrets/github_token ]; then export GITHUB_TOKEN="$(cat /run/secrets/github_token)"; fi \
-    && reconctl engine install --bin-dir /opt/recon/bin
+    && reconctl engine install --yes --bin-dir /opt/recon/bin \
+    && chown -R recon:recon /home/recon
 
 # Run as the service user so the nuclei corpus and the embedded Postgres
 # distribution land in the home directory that will own them at runtime. Postgres
