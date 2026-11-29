@@ -50,12 +50,12 @@ func StateAnalysis(state api.InsightState, configID uuid.UUID) (clientapi.Config
 
 // ClosedStateAnalysis resolves the deterministic insight on its previous config
 // item before a resource link moves or disappears.
-func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason string) (dutymodels.ConfigAnalysis, error) {
+func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason string) (clientapi.ConfigAnalysis, error) {
 	analysis, err := StateAnalysis(state, configID)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, err
+		return clientapi.ConfigAnalysis{}, err
 	}
-	analysis.Status = dutymodels.AnalysisStatusResolved
+	analysis.Status = clientapi.AnalysisStatusResolved
 	analysis.Analysis["finding_status"] = api.StatusResolved
 	analysis.Analysis["resolution_reason"] = reason
 	return analysis, nil

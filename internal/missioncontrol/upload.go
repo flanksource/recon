@@ -80,9 +80,9 @@ type Uploader struct {
 type Plan struct {
 	Result   api.InsightSync
 	Analyses []clientapi.ConfigAnalysis
-	// Pins are the choices this run made, to be remembered against the resources
-	// they were made for once the insights actually land.
-	Pins map[string]api.ConfigPin
+	// Pins are the links this run used, persisted only after the insights land.
+	Pins       map[string]api.ConfigPin
+	ClearLinks []string
 }
 
 // Sync previews the given states and, unless this is a dry run or the policy
@@ -254,20 +254,13 @@ func (u *Uploader) Plan(
 func (u *Uploader) Push(ctx context.Context, plan *Plan, options SyncOptions) (api.InsightSync, error) {
 	if len(plan.Analyses) > 0 {
 		report(options.Progress, Progress{Phase: PhasePush, Total: len(plan.Analyses)})
-		if err := u.Client.PushUpstream(ctx, plan.Result.Agent, &upstream.PushData{
+		if err := u.Client.PushUpstream(ctx, plan.Result.Agent, &clientapi.PushData{
 			ConfigAnalysis: plan.Analyses,
 		}); err != nil {
 			return plan.Result, fmt.Errorf("push %d insights to %s: %w", len(plan.Analyses), u.Server, err)
 		}
 		plan.Result.Pushed = len(plan.Analyses)
 	}
-	report(options.Progress, Progress{Phase: PhasePush, Total: len(plan.Analyses)})
-	if err := u.Client.PushUpstream(ctx, plan.Result.Agent, &clientapi.PushData{
-		ConfigAnalysis: plan.Analyses,
-	}); err != nil {
-		return plan.Result, fmt.Errorf("push %d insights to %s: %w", len(plan.Analyses), u.Server, err)
-	}
-	plan.Result.Pushed = len(plan.Analyses)
 
 	// Written only now: a link must never describe insights the destination did
 	// not accept. Set before clearing disjoint stale links so a failed local write
@@ -402,7 +395,7 @@ func conflictingResourceLink(resourceID string) error {
 
 func (u *Uploader) closePrevious(
 	ctx context.Context,
-	analyses map[string]dutymodels.ConfigAnalysis,
+	analyses map[string]clientapi.ConfigAnalysis,
 	state api.InsightState,
 	previous api.ConfigPin,
 ) (bool, error) {
@@ -457,13 +450,13 @@ func recordAnalysis(
 }
 
 func recordPreparedAnalysis(
-	analyses map[string]dutymodels.ConfigAnalysis,
+	analyses map[string]clientapi.ConfigAnalysis,
 	state api.InsightState,
-	analysis dutymodels.ConfigAnalysis,
+	analysis clientapi.ConfigAnalysis,
 ) (bool, error) {
 	id := analysis.ID.String()
 	if existing, found := analyses[id]; found && !reflect.DeepEqual(existing, analysis) {
-		return clientapi.ConfigAnalysis{}, fmt.Errorf("insight identity collision %s for %s/%s",
+		return false, fmt.Errorf("insight identity collision %s for %s/%s",
 			id, state.State.Engine, state.State.CheckID)
 	} else if found {
 		return false, nil

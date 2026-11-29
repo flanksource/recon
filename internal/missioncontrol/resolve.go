@@ -173,13 +173,11 @@ func (r *Resolver) resolveCandidates(ctx context.Context, options ResolveOptions
 	return resolution, nil
 }
 
-// resolvePin attaches a state to the config item chosen for its resource.
-//
-// The item is still read back rather than trusted so its current identity is
-// used. Catalog rows marked deleted remain valid matches: Mission Control keeps
-// them addressable, and the stored choice must not silently move to another
-// item merely because its lifecycle changed.
-func (r *Resolver) resolvePin(ctx context.Context, options ResolveOptions) (Resolution, error) {
+// resolveStored validates the persisted link before using it. Manual links need
+// only an active destination because the person deliberately overrode identity;
+// automatic exact links must still identify the resource. Automatic roll-ups
+// are re-resolved so a specific config item discovered later can replace them.
+func (r *Resolver) resolveStored(ctx context.Context, options ResolveOptions) (*Match, bool, error) {
 	id, err := uuid.Parse(options.Pin.ConfigID)
 	if err != nil {
 		return nil, false, fmt.Errorf("stored config link %q for resource %s is not a uuid: %w",
@@ -333,8 +331,7 @@ func (r *Resolver) lookupCandidate(ctx context.Context, candidate Candidate) (lo
 	resp, err := r.client.SearchCatalog(ctx, clientapi.SearchResourcesRequest{
 		Limit: resolveLimit,
 		Configs: []clientapi.ResourceSelector{{
-			Search:         search,
-			IncludeDeleted: true,
+			Search: search,
 		}},
 	})
 	if err != nil {
