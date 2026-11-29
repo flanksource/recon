@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TaskManagerButton } from "@flanksource/clicky-ui/data";
 import { useBrowserRouter } from "@flanksource/clicky-ui/rpc";
@@ -6,6 +6,7 @@ import { InventoryView } from "./TargetsView";
 import { ScanDetailView, ScansView } from "./ScansView";
 import { MutesView } from "./MutesView";
 import { ProfilesView } from "./ProfilesView";
+import { SchedulesView } from "./SchedulesView";
 import { ReportPlayground } from "./ReportPlayground";
 import { ResourcesView } from "./ResourcesView";
 import { FindingsView } from "./FindingsView";
@@ -25,22 +26,25 @@ const TABS = [
   { path: "/resources", label: "Resources" },
   { path: "/findings", label: "Findings" },
   { path: "/scans", label: "Scans" },
+  { path: "/schedules", label: "Schedules" },
   { path: "/reports", label: "Reports" },
   { path: "/profiles", label: "Profiles" },
   { path: "/templates", label: "Templates" },
   { path: "/mutes", label: "Mutes" },
 ];
 
-export function App() {
+type AppProps = { accountControl?: ReactNode };
+
+export function App({ accountControl }: AppProps = {}) {
   const [queryClient] = useState(() => new QueryClient());
   return (
     <QueryClientProvider client={queryClient}>
-      <AppContent />
+      <AppContent accountControl={accountControl} />
     </QueryClientProvider>
   );
 }
 
-function AppContent() {
+function AppContent({ accountControl }: AppProps) {
   const router = useBrowserRouter();
   useEffect(() => {
     if (router.pathname === "/") router.navigate("/inventory", { replace: true });
@@ -57,6 +61,7 @@ function AppContent() {
   // not exist yet: muting a finding from the results is a link into a prefilled
   // draft rather than a second editor somewhere else.
   const muteMatch = router.pathname.match(/^\/mutes(?:\/([^/]+))?$/);
+  const scheduleMatch = router.pathname.match(/^\/schedules(?:\/([^/]+))?$/);
   // A resource is addressable so a finding can link to the thing it is about.
   const resourceMatch = router.pathname.match(/^\/resources(?:\/([^/]+))?$/);
   const findingMatch = router.pathname.match(/^\/findings\/([^/]+)$/);
@@ -82,7 +87,9 @@ function AppContent() {
               ? "/resources"
               : findingMatch || findingGroupMatch
                 ? "/findings"
-                : router.pathname;
+                : scheduleMatch
+                  ? "/schedules"
+                  : router.pathname;
   // The primary nav, built once so it can go either in the bar below or into
   // the top bar of a view that renders its own AppShell.
   const tabs = TABS.map((tab) =>
@@ -103,6 +110,12 @@ function AppContent() {
       tasksHref="/tasks"
       onNavigate={(href) => router.navigate(href)}
     />
+  );
+  const headerActions = (
+    <div className="flex items-center gap-2">
+      {taskButton}
+      {accountControl}
+    </div>
   );
 
   // Which routes own their chrome. The scan detail view and the report
@@ -126,7 +139,7 @@ function AppContent() {
       }
       onMuteFinding={(path) => router.navigate(path)}
       tabs={tabs}
-      taskButton={taskButton}
+      taskButton={headerActions}
     />
   ) : reportMatch ? (
     <ReportPlayground
@@ -135,7 +148,7 @@ function AppContent() {
         router.navigate(scanId ? `/reports/${encodeURIComponent(scanId)}` : "/reports")
       }
       tabs={tabs}
-      taskButton={taskButton}
+      taskButton={headerActions}
     />
   ) : router.pathname === "/inventory" ? (
     <InventoryView
@@ -144,6 +157,12 @@ function AppContent() {
     />
   ) : router.pathname === "/scans" ? (
     <ScansView onOpenScan={(id) => router.navigate(`/scans/${encodeURIComponent(id)}`)} />
+  ) : scheduleMatch ? (
+    <SchedulesView
+      selected={scheduleMatch[1] ? decodeURIComponent(scheduleMatch[1]) : undefined}
+      onSelect={(name) => router.navigate(name ? `/schedules/${encodeURIComponent(name)}` : "/schedules")}
+      onOpenScan={(id) => router.navigate(`/scans/${encodeURIComponent(id)}`)}
+    />
   ) : findingGroupMatch ? (
     <FindingGroupView
       engine={decodeURIComponent(findingGroupMatch[1])}
@@ -214,7 +233,7 @@ function AppContent() {
       {!ownsShell && (
         <nav className="flex items-center gap-1 border-b border-border px-4 pt-2">
           {tabs}
-          <div className="ml-auto pb-2">{taskButton}</div>
+          <div className="ml-auto pb-2">{headerActions}</div>
         </nav>
       )}
       <div className="min-h-0 flex-1">{content}</div>

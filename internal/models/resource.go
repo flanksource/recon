@@ -31,10 +31,13 @@ type Resource struct {
 	ConfigType  string         `gorm:"column:config_type"`
 	ExternalIDs pq.StringArray `gorm:"column:external_ids;type:text[]"`
 
-	// The chosen catalog config item, written by a sync and never by an engine —
-	// which is why ResourceFrom does not set it and the upsert does not touch it.
+	// Finding sync owns the catalog link, which is why ResourceFrom and the
+	// engine upsert leave these fields untouched.
 	ConfigID       *string `gorm:"column:config_id"`
 	ConfigRolledUp bool    `gorm:"column:config_rolled_up"`
+
+	ConfigMatchMethod string `gorm:"column:config_match_method"`
+	ConfigServer      string `gorm:"column:config_server"`
 
 	Tags     pq.StringArray          `gorm:"column:tags;type:text[]"`
 	Labels   JSON[map[string]string] `gorm:"column:labels;type:jsonb"`
@@ -59,7 +62,7 @@ func (Resource) TableName() string { return "resources" }
 // resource at all, so a cached column would go quietly wrong. Scan.Document
 // takes its counts the same way and for the same reason.
 func (r Resource) Document(open int, severities map[string]int) api.Resource {
-	return api.Resource{
+	document := api.Resource{
 		ID:          r.ID,
 		Provider:    r.Provider,
 		Scope:       r.Scope,
@@ -87,6 +90,12 @@ func (r Resource) Document(open int, severities map[string]int) api.Resource {
 		Findings:    open,
 		Severities:  severities,
 	}
+	if document.ConfigID != "" {
+		document.ConfigMatchMethod = api.ConfigMatchMethod(r.ConfigMatchMethod)
+		document.ConfigRolledUp = r.ConfigRolledUp
+		document.ConfigServer = r.ConfigServer
+	}
+	return document
 }
 
 // ResourceFrom builds a row from what an engine reported.

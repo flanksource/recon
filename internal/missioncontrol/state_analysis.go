@@ -48,6 +48,19 @@ func StateAnalysis(state api.InsightState, configID uuid.UUID) (clientapi.Config
 	}, nil
 }
 
+// ClosedStateAnalysis resolves the deterministic insight on its previous config
+// item before a resource link moves or disappears.
+func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason string) (clientapi.ConfigAnalysis, error) {
+	analysis, err := StateAnalysis(state, configID)
+	if err != nil {
+		return clientapi.ConfigAnalysis{}, err
+	}
+	analysis.Status = clientapi.AnalysisStatusResolved
+	analysis.Analysis["finding_status"] = api.StatusResolved
+	analysis.Analysis["resolution_reason"] = reason
+	return analysis, nil
+}
+
 func analysisStatus(status string) (string, error) {
 	switch status {
 	case api.StatusOpen, api.StatusManual:

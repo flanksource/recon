@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/flanksource/recon"
+	"github.com/flanksource/recon/internal/auth"
 	"github.com/flanksource/recon/internal/db"
 	"github.com/flanksource/recon/internal/engines/scan/nuclei"
 	"github.com/flanksource/recon/internal/server"
@@ -40,6 +42,10 @@ func newServeCommand() *cobra.Command {
 			if namespace == "" {
 				return fmt.Errorf("namespace must not be empty")
 			}
+			authConfig, err := auth.FromEnvironment(os.LookupEnv)
+			if err != nil {
+				return err
+			}
 			if err := scans.SetConcurrency(scanConcurrency); err != nil {
 				return err
 			}
@@ -60,7 +66,7 @@ func newServeCommand() *cobra.Command {
 					cmd.Printf("seeded %d default engine profiles\n", seeded)
 				}
 
-				return serve(cmd, st, host, port, namespace, dev)
+				return serve(cmd, st, host, port, namespace, dev, authConfig)
 			})
 		},
 	}
@@ -76,9 +82,17 @@ func newServeCommand() *cobra.Command {
 }
 
 // serve builds the mux and runs until the context is cancelled.
-func serve(cmd *cobra.Command, st *store.Store, host string, port int, namespace string, dev bool) error {
+func serve(
+	cmd *cobra.Command,
+	st *store.Store,
+	host string,
+	port int,
+	namespace string,
+	dev bool,
+	authConfig auth.Config,
+) error {
 	config := server.Config{
-		Host: host, Port: port, Namespace: namespace,
+		Host: host, Port: port, Namespace: namespace, Auth: authConfig,
 		Root: cmd.Root(), Registry: registry, Store: st, Scans: scans, Sweeps: sweeps, Probes: liveness,
 		UI: recon.UI, UIDir: recon.UIDir,
 	}
@@ -106,6 +120,24 @@ func serve(cmd *cobra.Command, st *store.Store, host string, port int, namespace
 
 	handler := server.Handler(config)
 
+	// A server that cannot bind must not fire scheduled scans.
+	listener, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+
+	ctx, cancel := context.WithCancel(cmd.Context())
+	schedulesDone := make(chan struct{})
+	go func() {
+		defer close(schedulesDone)
+		registry.RunSchedules(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-schedulesDone
+	}()
+
 	httpServer := &http.Server{
 		Addr:    fmt.Sprintf("%s:%d", host, port),
 		Handler: handler,
@@ -124,7 +156,7 @@ func serve(cmd *cobra.Command, st *store.Store, host string, port int, namespace
 	}()
 
 	cmd.Printf("listening on http://%s:%d\n", host, port)
-	if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
