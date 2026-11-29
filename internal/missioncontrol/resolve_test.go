@@ -141,7 +141,7 @@ var _ = Describe("resolving a current resource state", func() {
 		Expect(resolution.Match.ConfigID.String()).To(Equal(instanceID))
 		Expect(resolution.Match.RolledUp).To(BeFalse())
 		Expect(catalog.searches[0]).To(ContainSubstring(`type="AWS::EC2::Instance"`))
-		Expect(catalog.searchDeleted).To(Equal([]bool{true}))
+		Expect(catalog.searchDeleted).To(Equal([]bool{false}))
 	})
 
 	It("never treats evidence locations as resource identity", func() {

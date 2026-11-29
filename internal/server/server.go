@@ -112,6 +112,7 @@ func Handler(config Config) http.Handler {
 	}
 
 	mux := http.NewServeMux()
+	mux.Handle("GET /api/auth/config", auth.ConfigHandler(config.Auth))
 	router := route.NewRouter(mux)
 	task.RegisterHandlers(router, "/api/v1")
 	if contextFactory != nil {

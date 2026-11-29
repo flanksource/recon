@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@ai-sdk/react": "^3.0.262",
+    "@clerk/react": "6.15.1",
     "@flanksource/clicky-ui": "^0.3.78",
     "@flanksource/facet": "0.1.75",
     "@flanksource/icons": "1.0.66",
@@ -42,6 +43,6 @@
     "tsx": "^4.20.6",
     "typescript": "^5.9.3",
     "vite": "^8.1.5",
-    "vitest": "^4.1.10"
+    "vitest": "^5.0.0"
   }
 }
