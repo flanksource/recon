@@ -69,9 +69,9 @@ task targets:discover             # refresh discovery + drift report
 task app:dev                      # admin UI: tag/bulk-edit targets, see observed state
 ```
 
-## Deploy completed reports
+## Deploy
 
-The [report image and Helm chart](charts/recon-reports/README.md) serve exported HTML and PDF reports from a read-only directory. The Dockerfile also provides an HTML renderer with the existing Recon report template and its dependencies installed at build time.
+The `Dockerfile` builds reconctl with every engine, the nuclei templates and the facet CLI. Its entrypoint is `reconctl` and its default command is `serve`. The [Helm chart](charts/recon/README.md) runs it with persistent storage, and it either deploys a facet server for report export or points at one you already run.
 
 ## Admin app
 

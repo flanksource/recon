@@ -120,7 +120,7 @@ func newEngineTemplatesCommand() *cobra.Command {
 }
 
 func newEngineInstallCommand() *cobra.Command {
-	var force bool
+	var force, assumeYes bool
 
 	cmd := &cobra.Command{
 		Use:   "install [engine...]",
@@ -134,6 +134,7 @@ func newEngineInstallCommand() *cobra.Command {
 			}
 
 			provisioner := engines.NewProvisioner(binDir)
+			provisioner.AssumeYes = assumeYes
 			all := specs(allEngines())
 
 			// Concurrency 4: these are downloads, and hammering the release API
@@ -172,5 +173,6 @@ func newEngineInstallCommand() *cobra.Command {
 	}
 
 	cmd.Flags().BoolVar(&force, "force", false, "reinstall even when a binary is already resolvable")
+	cmd.Flags().BoolVarP(&assumeYes, "yes", "y", false, "accept the system-wide installation prompt without asking")
 	return cmd
 }
