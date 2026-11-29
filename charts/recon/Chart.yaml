@@ -1,0 +1,11 @@
+apiVersion: v2
+name: recon
+description: Run reconctl serve (API, web interface and scanners), with a facet server for report export
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+dependencies:
+  - name: facet
+    version: 0.1.75
+    repository: https://flanksource.github.io/charts
+    condition: facet.enabled

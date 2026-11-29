@@ -3,8 +3,8 @@ package missioncontrol
 import (
 	"fmt"
 
-	"github.com/flanksource/incident-commander/clientcmd/mccontext"
 	mcclient "github.com/flanksource/mission-control-sdk/go/client"
+	"github.com/flanksource/mission-control-sdk/go/mccontext"
 )
 
 // NewUploader binds an uploader to a faro context.
