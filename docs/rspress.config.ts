@@ -7,6 +7,7 @@ export default defineConfig({
   description:
     'Attack-surface inventory, discovery, scanning and compliance benchmarks with reconctl.',
   lang: 'en',
+  base: process.env.RECON_DOCS_BASE_PATH ?? '/',
   globalStyles: path.join(__dirname, 'theme/landing.css'),
   themeConfig: {
     darkMode: 'dark',

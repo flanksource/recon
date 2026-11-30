@@ -71,6 +71,9 @@ type Spec struct {
 	// required nor consulted.
 	InProcess bool
 
+	// CheckDependencies verifies engine-specific local runtime assets.
+	CheckDependencies func() error
+
 	// Install describes how to provision the binary. A deps.Package rather than
 	// a shell line, so the version is pinned, the download is checksum-verified
 	// and an already-installed copy on PATH is honoured.

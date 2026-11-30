@@ -30,6 +30,17 @@ func TemplateVersion() string {
 	return nucleiconfig.DefaultConfig.TemplateVersion
 }
 
+func checkTemplates() error {
+	index, err := LoadIndex(TemplatesDir())
+	if err != nil {
+		return err
+	}
+	if len(index.Templates) == 0 {
+		return fmt.Errorf("no readable templates at %s: run `reconctl engine templates update`", index.Root)
+	}
+	return nil
+}
+
 // InstallTemplates downloads the template corpus if it is absent.
 //
 // This is what provisioning means for a linked-in engine: the binary cannot be

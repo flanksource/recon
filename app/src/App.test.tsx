@@ -71,6 +71,11 @@ describe("App routes", () => {
       name: "Tasks (1 active)",
     });
     expect(tasksButton.querySelector("svg")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    const help = await screen.findByRole("link", { name: "Web app guide" });
+    expect(help).toHaveAttribute("href", "https://flanksource.github.io/recon/guide/admin-app");
+    expect(help).toHaveAttribute("target", "_blank");
   });
 
   it("renders a deep-linked resource with Resources navigation active", async () => {
@@ -283,6 +288,11 @@ describe("App routes", () => {
       "/scans",
     );
     expect(screen.getByText("No findings in this scan.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Help" }));
+    const docs = await screen.findByRole("link", { name: "Documentation" });
+    expect(docs).toHaveAttribute("href", "https://flanksource.github.io/recon/");
+    fireEvent.keyDown(docs, { key: "Escape" });
 
     // The run's own evidence lives on the Execution tab so the findings table
     // owns the height; it is one click away, not gone.

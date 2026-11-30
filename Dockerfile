@@ -53,7 +53,8 @@ COPY internal/engines/scan/prowler/catalog/types.go /tmp/types.go
 RUN python -m venv /opt/prowler \
     && commit="$(sed -n 's/.*PinnedCommit *= *"\([0-9a-f]\{40\}\)".*/\1/p' /tmp/types.go)" \
     && test -n "$commit" \
-    && /opt/prowler/bin/pip install --no-cache-dir "git+https://github.com/prowler-cloud/prowler.git@${commit}"
+    && /opt/prowler/bin/pip install --no-cache-dir "git+https://github.com/prowler-cloud/prowler.git@${commit}" \
+    && /opt/prowler/bin/pip check
 
 # The facet release binary is a glibc Node SEA, so it runs on this bookworm base
 # where the musl build inside ghcr.io/flanksource/facet would not. Digests are the
@@ -80,7 +81,7 @@ FROM python:${PYTHON_VERSION}-slim-bookworm
 ARG REFRESH=0
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl git \
+    && apt-get install -y --no-install-recommends ca-certificates curl git libpcap0.8 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid 10001 --create-home --home-dir /home/recon --shell /usr/sbin/nologin recon \
     && mkdir -p /opt/recon/bin /data \
@@ -90,8 +91,11 @@ COPY --from=prowler /opt/prowler /opt/prowler
 COPY --from=build /out/reconctl /usr/local/bin/reconctl
 COPY --from=facet /usr/local/bin/facet /usr/local/bin/facet
 
+# Expose Prowler without adding its Python dependencies' commands to PATH.
+RUN ln -s /opt/prowler/bin/prowler /usr/local/bin/prowler
+
 ENV HOME=/home/recon \
-    PATH=/opt/recon/bin:/opt/prowler/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+    PATH=/opt/recon/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
 # Managed engines (trivy, cinc-auditor, the ProjectDiscovery tools) are installed
 # as root because cinc-auditor resolves to an operating-system package; the
