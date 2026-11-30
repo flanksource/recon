@@ -13,11 +13,12 @@ import (
 
 // probeHost checks one host and reports the best answer.
 //
-// A bare host is tried over HTTPS and HTTP, and the first scheme that answers is
+// expand turns the host into the URLs to try (probe.Expand in production). A
+// bare host is tried over HTTPS and HTTP, and the first scheme that answers is
 // the one recorded: a host that redirects HTTP to HTTPS is up, and reporting the
 // HTTP leg's redirect as its status would be a worse description of it.
-func probeHost(ctx context.Context, host string, options probe.Options) api.ProbeResult {
-	targets, err := probe.Expand(host)
+func probeHost(ctx context.Context, host string, expand func(string) ([]string, error), options probe.Options) api.ProbeResult {
+	targets, err := expand(host)
 	if err != nil {
 		// Nothing was sent, so there is no transport error to classify: the host
 		// as written is not something the prober will fetch.

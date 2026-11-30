@@ -311,6 +311,7 @@ vi.mock("./api", () => ({
   runDiscovery: vi.fn(),
   saveProfile: vi.fn(),
   cancelScan: vi.fn(),
+  fetchFilters: vi.fn(),
 }));
 
 describe("TargetView", () => {
@@ -341,6 +342,9 @@ describe("TargetView", () => {
     vi.mocked(api.runDiscovery).mockResolvedValue(discoverResult as never);
     vi.mocked(api.saveProfile).mockResolvedValue(profiles[1] as never);
     vi.mocked(api.cancelScan).mockResolvedValue(idleStatus as never);
+    // The scan profile editor asks for the template vocabulary; with none
+    // installed it offers no suggestions.
+    vi.mocked(api.fetchFilters).mockResolvedValue([]);
   }
 
   it("opens as a read-only preview and switches to the curated schema editor", async () => {

@@ -75,8 +75,10 @@ func (Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) error {
 		nuclei.UseOutputWriter(traffic),
 		nuclei.WithLogger(sinkLogger(sink)),
 		// A scan must never rewrite the templates underneath itself: the preview
-		// the user approved was computed against what is on disk now.
-		nuclei.WithTemplateUpdateCallback(true, nil),
+		// the user approved was computed against what is on disk now. This is the
+		// option that does it — WithTemplateUpdateCallback's disable flag is
+		// stored but never read by the SDK (nuclei v3.11.1).
+		nuclei.DisableUpdateCheck(),
 	)
 	if err != nil {
 		return fmt.Errorf("configure nuclei: %w", err)

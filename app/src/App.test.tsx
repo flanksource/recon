@@ -105,6 +105,10 @@ describe("App routes", () => {
           { status: 200 },
         );
       }
+      if (path === "/api/v1/resource/01JRESOURCE/config") {
+        // The resource is not linked to a catalog item.
+        return new Response(JSON.stringify(null), { status: 200 });
+      }
       if (path.startsWith("/api/v1/finding")) {
         return new Response(JSON.stringify({ data: [], page: { limit: 500, offset: 0, total: 0 } }), { status: 200 });
       }

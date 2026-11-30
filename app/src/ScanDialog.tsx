@@ -126,7 +126,10 @@ export function ScanDialog({
     fetchProfiles({ kind: "scan", engine: engineName })
       .then((list) => {
         if (cancelled) return;
-        setProfiles(list);
+        // Fetched again once the engine catalogue arrives. Keeping the same
+        // array for the same profiles keeps selectedProfile's identity, which
+        // otherwise resets runConfig and discards a tweak made in between.
+        setProfiles((current) => (JSON.stringify(current) === JSON.stringify(list) ? current : list));
         // The engine's own default first: "safe" is nuclei's name for it and
         // means nothing to a compliance engine, so preferring it would open
         // the picker on whichever profile happened to sort first.

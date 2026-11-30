@@ -38,7 +38,11 @@ func loadedByNuclei(config map[string]any) []string {
 	opts, err := Options(config)
 	Expect(err).ToNot(HaveOccurred())
 
-	engine, err := nuclei.NewNucleiEngineCtx(context.Background(), nuclei.WithOptions(opts))
+	// Without DisableUpdateCheck, creating the engine upgrades an outdated
+	// corpus in place, so the loader would read a newer release than the index
+	// it is being compared against.
+	engine, err := nuclei.NewNucleiEngineCtx(context.Background(),
+		nuclei.WithOptions(opts), nuclei.DisableUpdateCheck())
 	Expect(err).ToNot(HaveOccurred())
 	DeferCleanup(engine.Close)
 	Expect(engine.LoadAllTemplates()).To(Succeed())
