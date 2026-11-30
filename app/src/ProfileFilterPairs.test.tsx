@@ -172,8 +172,16 @@ describe("the Filtering section of a profile", () => {
     vi.restoreAllMocks();
   });
 
+  // Populated values throughout: clicky-ui folds empty arrays into an Add menu
+  // once an object has more than three, so an empty form would not show them.
   it("shows one control per pair instead of an included and an excluded field", async () => {
-    render(<Form value={{}} />);
+    // The excluded halves carry values too: hiding them must not depend on
+    // their being empty.
+    render(
+      <Form
+        value={{ tags: ["k8s"], "exclude-tags": ["dos"], type: ["dns"], "exclude-type": ["http"] }}
+      />,
+    );
 
     await waitFor(() => expect(fieldLabel("tags")).toBeInTheDocument());
     expect(fieldLabel("type")).toBeInTheDocument();
@@ -184,7 +192,7 @@ describe("the Filtering section of a profile", () => {
   it("leaves the options that are not half of a pair alone", async () => {
     // Forced tags is nuclei's -include-tags: a third state the toggle cannot
     // express, so it stays its own field rather than being folded in silently.
-    render(<Form value={{}} />);
+    render(<Form value={{ "include-tags": ["kev"] }} />);
 
     await waitFor(() => expect(screen.getByText("Forced tags")).toBeInTheDocument());
   });

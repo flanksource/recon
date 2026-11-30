@@ -135,11 +135,18 @@ describe("ScanDetailView finding copy action", () => {
     expect(writeText.mock.calls[0][0]).toContain("Tail-only finding");
     expect(writeText.mock.calls[0][0]).toContain('"rate-limit": 50');
 
+    expect(screen.queryAllByText("Shared finding 1")).not.toHaveLength(0);
     fireEvent.change(
       screen.getByPlaceholderText("Search findings, hosts, templates…"),
       { target: { value: "tail-only-template" } },
     );
-    expect(await screen.findAllByText("Tail-only finding")).not.toHaveLength(0);
+    // The search box applies its query after clicky-ui's 500ms input debounce,
+    // so wait for the narrowed table rather than racing it.
+    await waitFor(
+      () => expect(screen.queryAllByText("Shared finding 1")).toHaveLength(0),
+      { timeout: 3000 },
+    );
+    expect(screen.getAllByText("Tail-only finding")).not.toHaveLength(0);
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Copy visible findings for an LLM",

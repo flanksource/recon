@@ -25,6 +25,17 @@ import (
 // Runner owns liveness sweeps.
 type Runner struct {
 	Store *store.Store
+	// Expand resolves an inventory host to the URLs a probe tries. Nil means
+	// probe.Expand: HTTPS then HTTP on the default ports, which is all an
+	// inventory host can name.
+	Expand func(host string) ([]string, error)
+}
+
+func (r *Runner) expand(host string) ([]string, error) {
+	if r.Expand == nil {
+		return probe.Expand(host)
+	}
+	return r.Expand(host)
 }
 
 // Options is what starts a sweep. Hosts are already resolved and deduplicated:
@@ -126,7 +137,7 @@ func (r *Runner) addHost(
 	group.Add(host, func(taskCtx flanksourceContext.Context, t *task.Task) (api.ProbeResult, error) {
 		t.SetController(hostTaskController{task: t})
 
-		result := probeHost(taskCtx, host, options)
+		result := probeHost(taskCtx, host, r.expand, options)
 		t.SetDescription(describe(result))
 		t.SetDetailsProvider(func() any { return result })
 
