@@ -11,6 +11,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
+	"github.com/flanksource/recon/internal/api/apitest"
 	"github.com/flanksource/recon/internal/observe"
 )
 
@@ -56,6 +57,9 @@ func repoRoot() string {
 
 // loadFixtures runs at tree-construction time so each case becomes its own spec,
 // which is why it panics rather than using Expect.
+//
+// The cases were captured as version 1 documents, so each input target is
+// upgraded to the current identity and profile names before it is observed.
 func loadFixtures() []fixture {
 	raw, err := os.ReadFile(filepath.Join(repoRoot(), "contract/fixtures/observations.json"))
 	if err != nil {
@@ -65,7 +69,18 @@ func loadFixtures() []fixture {
 	if err := json.Unmarshal(raw, &fixtures); err != nil {
 		panic(err)
 	}
+	for i := range fixtures {
+		apitest.UpgradeLegacyTarget(&fixtures[i].Target)
+	}
 	return fixtures
+}
+
+// expected is a captured result upgraded the same way as its input, kept as
+// plain JSON so a field the Go type does not model still fails the comparison.
+func expected(captured fixture) map[string]any {
+	document := decoded(captured.Expected)
+	apitest.UpgradeLegacyDocument(document)
+	return document
 }
 
 // wire renders a document the way the API would and reads it back as plain JSON,
@@ -104,7 +119,7 @@ var _ = Describe("replaying the captured observations", func() {
 		It("reproduces "+captured.Name, func() {
 			result, err := observe.Apply(captured.Target, captured.Record, captured.Timestamp)
 			Expect(err).ToNot(HaveOccurred())
-			Expect(wire(result)).To(Equal(decoded(captured.Expected)))
+			Expect(wire(result)).To(Equal(expected(captured)))
 		})
 	}
 

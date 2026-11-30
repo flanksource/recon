@@ -199,7 +199,7 @@ describe("EngineConfigForm", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Runtime" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Verbose" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Verbose" }));
     expect(onChange).toHaveBeenCalledWith({
       provider: "gcp",
       checks: ["iam_1"],

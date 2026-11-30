@@ -143,24 +143,28 @@ export function ScanDialogSetup({
                 </span>
               )}
             </label>
-            <label className="flex flex-col gap-1 text-xs">
-              Profile
-              {scanner.profiles.length > 1 ? (
-                <Select
-                  className="w-52"
-                  value={scanner.profileName}
-                  disabled={controlsLocked}
-                  options={scanner.profiles.map((profile) => ({
-                    value: profile.name,
-                    label: profile.name,
-                  }))}
-                  onChange={(event) => scanner.onChooseProfile(event.target.value)}
-                />
-              ) : (
-                <span className="h-control-h rounded-md border border-input bg-background px-3 py-2 text-sm">
-                  {scanner.profileName}
-                </span>
-              )}
+            {/* The summary sits beside the label, not inside it: everything a
+                label wraps becomes the select's accessible name. */}
+            <div className="flex flex-col gap-1 text-xs">
+              <label className="flex flex-col gap-1">
+                Profile
+                {scanner.profiles.length > 1 ? (
+                  <Select
+                    className="w-52"
+                    value={scanner.profileName}
+                    disabled={controlsLocked}
+                    options={scanner.profiles.map((profile) => ({
+                      value: profile.name,
+                      label: profile.name,
+                    }))}
+                    onChange={(event) => scanner.onChooseProfile(event.target.value)}
+                  />
+                ) : (
+                  <span className="h-control-h rounded-md border border-input bg-background px-3 py-2 text-sm">
+                    {scanner.profileName}
+                  </span>
+                )}
+              </label>
               {scanner.engineName === "nuclei" ? (
                 <TemplateSummary
                   preview={scanner.preview}
@@ -168,7 +172,7 @@ export function ScanDialogSetup({
                   loading={scanner.previewLoading}
                 />
               ) : null}
-            </label>
+            </div>
             {scanner.editableProfile && scanner.profileEdits ? (
               <label className="flex flex-col gap-1 text-xs">
                 Keep as profile

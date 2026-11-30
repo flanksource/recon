@@ -141,9 +141,9 @@ describe("FindingDetail", () => {
       expect(screen.getByText("affected key")).toHaveAttribute("data-streamdown", "strong");
     });
     expect(screen.getByText("production").tagName).toBe("CODE");
-    expect(screen.getByRole("button", { name: "response runbook" })).toHaveAttribute(
-      "data-streamdown",
-      "link",
+    expect(screen.getByRole("link", { name: "response runbook" })).toHaveAttribute(
+      "href",
+      "https://example.test/runbook",
     );
     expect(screen.getByText("affected key").closest("ol")).not.toBeNull();
   });

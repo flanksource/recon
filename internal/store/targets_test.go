@@ -13,6 +13,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
+	"github.com/flanksource/recon/internal/api/apitest"
 	"github.com/flanksource/recon/internal/models"
 	"github.com/flanksource/recon/internal/schema"
 	"github.com/flanksource/recon/internal/store"
@@ -46,12 +47,7 @@ func loadDocuments(pattern string) []api.TargetDocument {
 		Expect(err).ToNot(HaveOccurred())
 		var document api.TargetDocument
 		Expect(json.Unmarshal(raw, &document)).To(Succeed(), path)
-		if document.Version < api.TargetVersion {
-			document.ID = document.Host
-			for i, profile := range document.Profiles {
-				document.Profiles[i] = "scan:nuclei:" + profile
-			}
-		}
+		apitest.UpgradeLegacyTarget(&document)
 		documents = append(documents, document)
 	}
 	return documents

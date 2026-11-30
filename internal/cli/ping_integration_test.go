@@ -9,6 +9,8 @@ import (
 	"github.com/flanksource/commons/duration"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	reconapi "github.com/flanksource/recon/internal/api"
 )
 
 const delayedPingURL = "https://httpbin.flanksource.com/delay/4"
@@ -40,7 +42,10 @@ var _ = Describe("reconctl ping integration", Ordered, Label("integration"), fun
 		Expect(err).To(MatchError("1 of 1 probes failed"))
 		Expect(results).To(HaveLen(1))
 		Expect(results[0].Up).To(BeFalse())
-		Expect(results[0].Error).To(ContainSubstring("deadline exceeded"))
+		// The classification, not the transport's wording: net/http reports the
+		// same client timeout as "deadline exceeded" or "Client.Timeout exceeded"
+		// depending on where in the exchange it fired.
+		Expect(results[0].Failure).To(Equal(reconapi.FailureTimeout), results[0].Error)
 		Expect(time.Since(started)).To(BeNumerically(">=", defaultPingTimeout))
 		Expect(time.Since(started)).To(BeNumerically("<", 5*time.Second))
 	}, SpecTimeout(25*time.Second))

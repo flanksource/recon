@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/flanksource/clicky"
-	"github.com/flanksource/clicky/api"
 	"github.com/flanksource/clicky/task"
 	flanksourceContext "github.com/flanksource/commons/context"
 	"github.com/flanksource/commons/duration"
@@ -57,25 +56,11 @@ func runPing(ctx context.Context, options pingOptions) ([]PingResult, error) {
 	}
 	results, failures := probeTargets(ctx, targets, options)
 	if failures > 0 {
-		return results, pingFailure(results)
+		// Clicky renders the results returned beside an error, so the table of
+		// what answered and what did not is printed before the command fails.
+		return results, fmt.Errorf("%d of %d probes failed", failures, len(results))
 	}
 	return results, nil
-}
-
-type pingFailure []PingResult
-
-func (f pingFailure) Error() string {
-	failures := 0
-	for _, result := range f {
-		if !result.Up {
-			failures++
-		}
-	}
-	return fmt.Sprintf("%d of %d probes failed", failures, len(f))
-}
-
-func (f pingFailure) Pretty() api.Text {
-	return api.Text{}.Add(api.NewTableFrom([]PingResult(f)))
 }
 
 func pingTargets(inputs []string) ([]string, error) {
