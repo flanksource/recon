@@ -9,12 +9,12 @@ package missioncontrol
 import (
 	"fmt"
 
-	dutymodels "github.com/flanksource/duty/models"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 
 	"github.com/flanksource/recon/internal/api"
 )
 
-// severities maps recon's ladder onto duty's.
+// severities maps recon's ladder onto Mission Control's.
 //
 // The two agree on every rung except recon's `unknown`, which exists because an
 // engine may report a vocabulary nobody recognises and a finding nobody can
@@ -22,39 +22,39 @@ import (
 // `info` — the only choice that neither invents a severity nor drops the
 // finding. What the engine actually said is kept in the analysis body, so the
 // downgrade is recorded rather than silent.
-var severities = map[api.Severity]dutymodels.Severity{
-	api.SeverityCritical: dutymodels.SeverityCritical,
-	api.SeverityHigh:     dutymodels.SeverityHigh,
-	api.SeverityMedium:   dutymodels.SeverityMedium,
-	api.SeverityLow:      dutymodels.SeverityLow,
-	api.SeverityInfo:     dutymodels.SeverityInfo,
-	api.SeverityUnknown:  dutymodels.SeverityInfo,
+var severities = map[api.Severity]clientapi.Severity{
+	api.SeverityCritical: clientapi.SeverityCritical,
+	api.SeverityHigh:     clientapi.SeverityHigh,
+	api.SeverityMedium:   clientapi.SeverityMedium,
+	api.SeverityLow:      clientapi.SeverityLow,
+	api.SeverityInfo:     clientapi.SeverityInfo,
+	api.SeverityUnknown:  clientapi.SeverityInfo,
 }
 
-func severityOf(severity api.Severity) dutymodels.Severity {
+func severityOf(severity api.Severity) clientapi.Severity {
 	if mapped, ok := severities[severity]; ok {
 		return mapped
 	}
 	// ParseSeverity already folds anything unrecognised into SeverityUnknown, so
 	// reaching here means a rung was added to api.Severity and not to this table.
-	return dutymodels.SeverityInfo
+	return clientapi.SeverityInfo
 }
 
 // analysisTypes says what kind of question each engine answers. Nuclei and
 // trivy probe for weaknesses; prowler and inspec check an account against a
 // benchmark. Mission Control filters insights on this, so getting it wrong puts
 // a CIS failure in with the CVEs.
-var analysisTypes = map[string]dutymodels.AnalysisType{
-	"nuclei":  dutymodels.AnalysisTypeSecurity,
-	"trivy":   dutymodels.AnalysisTypeSecurity,
-	"prowler": dutymodels.AnalysisTypeCompliance,
-	"inspec":  dutymodels.AnalysisTypeCompliance,
+var analysisTypes = map[string]clientapi.AnalysisType{
+	"nuclei":  clientapi.AnalysisTypeSecurity,
+	"trivy":   clientapi.AnalysisTypeSecurity,
+	"prowler": clientapi.AnalysisTypeCompliance,
+	"inspec":  clientapi.AnalysisTypeCompliance,
 }
 
 // analysisTypeOf fails rather than defaulting: a new engine that silently
 // reported everything as `security` would misfile every one of its findings,
 // and the miss is invisible once the rows are upstream.
-func analysisTypeOf(engine string) (dutymodels.AnalysisType, error) {
+func analysisTypeOf(engine string) (clientapi.AnalysisType, error) {
 	if analysisType, ok := analysisTypes[engine]; ok {
 		return analysisType, nil
 	}

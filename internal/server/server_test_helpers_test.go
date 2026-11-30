@@ -12,15 +12,22 @@ import (
 	. "github.com/onsi/gomega"
 )
 
+// errorOf reads a failure the way the UI's api-client does: Clicky's executor
+// reports {"success":false,"error":…}, recon's own handlers {"message":…}.
 func errorOf(body []byte) string {
 	var envelope struct {
+		Error   string `json:"error"`
 		Message string `json:"message"`
 	}
 	Expect(json.Unmarshal(body, &envelope)).To(Succeed(),
 		fmt.Sprintf("not an error envelope: %s", truncate(body)))
-	Expect(envelope.Message).ToNot(BeEmpty(),
+	message := envelope.Error
+	if message == "" {
+		message = envelope.Message
+	}
+	Expect(message).ToNot(BeEmpty(),
 		fmt.Sprintf("expected an error, got %s", truncate(body)))
-	return envelope.Message
+	return message
 }
 
 func operationID(operation any) string {

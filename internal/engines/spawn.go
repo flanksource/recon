@@ -146,10 +146,17 @@ func (i *Invocation) TaskDetails() exec.ExecTaskDetails {
 		return exec.ExecTaskDetails{Command: i.Bin, Args: append([]string(nil), i.Args...), Status: "pending", ExitCode: -1}
 	}
 	result := process.Result()
-	return exec.ExecTaskDetails{
+	details := exec.ExecTaskDetails{
 		Command: result.Command, Args: append([]string(nil), result.Args...), PID: result.PID,
-		Status: result.Status, ExitCode: result.ExitCode, Started: result.Started, Duration: result.Duration,
+		Status: result.Status, ExitCode: result.ExitCode, Started: result.Started,
 	}
+	// ExecResult reports a duration, not an end time; Clicky derives the
+	// duration from Finished, so the end time is rebuilt from the two.
+	if result.Started != nil && result.IsCompleted() {
+		finished := result.Started.Add(result.Duration)
+		details.Finished = &finished
+	}
+	return details
 }
 
 // Cancel kills the engine and everything it started.

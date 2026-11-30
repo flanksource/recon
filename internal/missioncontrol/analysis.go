@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	dutytypes "github.com/flanksource/duty/types"
 	"github.com/google/uuid"
 
 	"github.com/flanksource/recon/internal/api"
@@ -42,8 +41,8 @@ func message(finding api.Finding) string {
 // The scan fields are what turns "this host has a weak cipher" back into a
 // reproducible command, and recon_severity records the rung the engine actually
 // reported when it does not exist upstream.
-func analysisBody(scan api.Scan, finding api.Finding) dutytypes.JSONMap {
-	body := dutytypes.JSONMap{
+func analysisBody(scan api.Scan, finding api.Finding) map[string]any {
+	body := map[string]any{
 		"scan_id":        scan.ID,
 		"engine":         scan.Engine,
 		"profile":        scan.Profile,

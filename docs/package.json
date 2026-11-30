@@ -1,0 +1,30 @@
+{
+  "name": "recon-docs",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Rspress documentation site for recon and reconctl.",
+  "scripts": {
+    "dev": "rspress dev",
+    "build": "rspress build",
+    "preview": "rspress preview",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@flanksource/clicky-ui": "^0.3.78",
+    "@flanksource/icons": "^1.0.66",
+    "@rspress/core": "^2.1.5",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@tanstack/react-query": "^5.108.4",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.3.0",
+    "clsx": "^2.1.1",
+    "motion": "^14.14.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "tailwind-merge": "^3.7.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3"
+  }
+}

@@ -22,9 +22,9 @@ var _ = Describe("probing one host", func() {
 		}))
 		DeferCleanup(server.Close)
 
-		// The bare host:port form is what the inventory holds, and it is what
-		// Expand turns into an https attempt followed by an http one.
-		result := probeHost(context.Background(), hostPort(server.URL), options)
+		// A bare host:port is what Expand turns into an https attempt followed
+		// by an http one.
+		result := probeHost(context.Background(), hostPort(server.URL), probe.Expand, options)
 
 		Expect(result.Up).To(BeTrue(), result.Error)
 		Expect(result.StatusCode).To(Equal(http.StatusOK))
@@ -35,7 +35,7 @@ var _ = Describe("probing one host", func() {
 	It("keeps the host it was asked about, not the URL that answered", func() {
 		// The inventory is keyed by host. A result that named the scheme-qualified
 		// URL instead could not be folded back into the target it came from.
-		result := probeHost(context.Background(), "no-such-host.invalid", options)
+		result := probeHost(context.Background(), "no-such-host.invalid", probe.Expand, options)
 
 		Expect(result.Host).To(Equal("no-such-host.invalid"))
 		Expect(result.Up).To(BeFalse())
@@ -43,7 +43,7 @@ var _ = Describe("probing one host", func() {
 	})
 
 	It("reports the last leg when neither scheme answered", func() {
-		result := probeHost(context.Background(), "no-such-host.invalid", options)
+		result := probeHost(context.Background(), "no-such-host.invalid", probe.Expand, options)
 
 		// Expand tries https then http, so the surviving result is the http one.
 		Expect(result.URL).To(HavePrefix("http://"))
@@ -51,7 +51,7 @@ var _ = Describe("probing one host", func() {
 	})
 
 	It("refuses a host it cannot turn into a URL", func() {
-		result := probeHost(context.Background(), "http://", options)
+		result := probeHost(context.Background(), "http://", probe.Expand, options)
 
 		Expect(result.Up).To(BeFalse())
 		Expect(result.Error).To(ContainSubstring("must include a host"))

@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/flanksource/incident-commander/sdk"
+	mcclient "github.com/flanksource/mission-control-sdk/go/client"
 
 	"github.com/flanksource/recon/internal/api"
 )
@@ -26,7 +26,7 @@ type LinkedConfig struct {
 // Server are injectable for tests; production resolves both from Context.
 type ConfigLookupOptions struct {
 	Context string
-	Client  *sdk.Client
+	Client  *mcclient.Client
 	Server  string
 	// ExpectedServer is the destination persisted with the resource link. A
 	// different active context must not look the UUID up in the wrong catalog.
@@ -44,7 +44,7 @@ func LookupConfig(ctx context.Context, options ConfigLookupOptions) (*LinkedConf
 	client := options.Client
 	server := options.Server
 	if client == nil {
-		var configured *sdk.Client
+		var configured *mcclient.Client
 		var err error
 		configured, contextConfig, err := newClient(options.Context)
 		if err != nil {

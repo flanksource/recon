@@ -1,0 +1,19 @@
+[
+  { "type": "file", "name": "index", "label": "Introduction" },
+  "quick-start",
+  { "type": "section-header", "label": "Concepts" },
+  "inventory",
+  "profiles",
+  "resources",
+  { "type": "section-header", "label": "Workflows" },
+  "discovery",
+  "scanning",
+  "compliance",
+  "muting",
+  "mission-control",
+  "admin-app",
+  { "type": "section-header", "label": "Operations" },
+  "safety",
+  { "type": "section-header", "label": "Contributing" },
+  "contributing"
+]

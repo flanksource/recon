@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	dutymodels "github.com/flanksource/duty/models"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 
 	"github.com/flanksource/recon/internal/api"
@@ -78,7 +78,7 @@ func (a *ambiguities) report(choices map[string]uuid.UUID) []api.InsightAmbiguit
 // never carried the identity itself so it is not in the match set. Nothing here
 // picks — resolving by rule is what put an insight on the wrong resource in the
 // first place, and a wrong attachment is worse than one that is still missing.
-func (r *Resolver) choices(ctx context.Context, exact []dutymodels.ConfigItem) ([]api.InsightChoice, error) {
+func (r *Resolver) choices(ctx context.Context, exact []clientapi.ConfigItem) ([]api.InsightChoice, error) {
 	options := make([]api.InsightChoice, 0, 2*len(exact))
 	seen := map[uuid.UUID]bool{}
 	for _, item := range exact {
@@ -119,7 +119,7 @@ func matched(options []api.InsightChoice) int {
 	return count
 }
 
-func choiceOf(item dutymodels.ConfigItem, ancestor bool) api.InsightChoice {
+func choiceOf(item clientapi.ConfigItem, ancestor bool) api.InsightChoice {
 	return api.InsightChoice{
 		ID:       item.ID.String(),
 		Name:     derefString(item.Name),
@@ -134,7 +134,7 @@ func choiceOf(item dutymodels.ConfigItem, ancestor bool) api.InsightChoice {
 // foreign segment of the materialised path, which is a dot-separated chain of
 // ids from the root down. The immediate parent is the fallback for a server
 // that sent no path — coarser than the root, but still a real container.
-func ancestorOf(item dutymodels.ConfigItem) uuid.UUID {
+func ancestorOf(item clientapi.ConfigItem) uuid.UUID {
 	for _, segment := range strings.Split(item.Path, ".") {
 		id, err := uuid.Parse(segment)
 		if err != nil || id == item.ID {

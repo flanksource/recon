@@ -26,6 +26,10 @@ import (
 type Provisioner struct {
 	BinDir string
 	AppDir string
+	// AssumeYes accepts deps' confirmation for engines that install as an
+	// operating-system package (cinc-auditor), which it otherwise refuses
+	// without a terminal to ask on.
+	AssumeYes bool
 
 	once       sync.Once
 	registered error
@@ -100,6 +104,7 @@ func (p *Provisioner) Install(ctx context.Context, spec Spec, all []Spec) (strin
 	result, err := deps.InstallWithContext(ctx, spec.Install.Name, version,
 		deps.WithBinDir(p.BinDir),
 		deps.WithAppDir(p.AppDir),
+		deps.WithAssumeYes(p.AssumeYes),
 	)
 	if err != nil {
 		return "", fmt.Errorf("install %s: %w", spec.Name, err)
@@ -115,22 +120,26 @@ func (p *Provisioner) Install(ctx context.Context, spec Spec, all []Spec) (strin
 // first, then PATH. Returning the managed one first means a pinned version wins
 // over whatever else is installed on the machine.
 func (p *Provisioner) Resolve(spec Spec) (string, error) {
+	path, err := p.locate(spec)
+	if err != nil || spec.Provisioning != ProvisioningPathOnly {
+		return path, err
+	}
+	warning, err := verifyExternalVersion(spec, path)
+	if err != nil {
+		return "", err
+	}
+	if warning != "" {
+		logger.Warnf("%s; continuing", warning)
+	}
+	return path, nil
+}
+
+func (p *Provisioner) locate(spec Spec) (string, error) {
 	if spec.InProcess {
 		return InProcessPath, nil
 	}
 	if spec.Provisioning == ProvisioningPathOnly {
-		found, err := pathOnlyExecutable(spec)
-		if err != nil {
-			return "", err
-		}
-		warning, err := verifyExternalVersion(spec, found)
-		if err != nil {
-			return "", err
-		}
-		if warning != "" {
-			logger.Warnf("%s; continuing", warning)
-		}
-		return found, nil
+		return pathOnlyExecutable(spec)
 	}
 
 	managed := filepath.Join(p.BinDir, spec.Binary)
@@ -170,13 +179,7 @@ func (p *Provisioner) Status(spec Spec) Status {
 		return status
 	}
 
-	var path string
-	var err error
-	if spec.Provisioning == ProvisioningPathOnly {
-		path, err = pathOnlyExecutable(spec)
-	} else {
-		path, err = p.Resolve(spec)
-	}
+	path, err := p.locate(spec)
 	if err != nil {
 		status.Problem = err.Error()
 		return status
@@ -199,9 +202,26 @@ func pathOnlyExecutable(spec Spec) (string, error) {
 func verifyExternalVersion(spec Spec, path string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	installed, err := installedVersion(ctx, spec, path)
+	if err != nil {
+		return "", err
+	}
+	required := strings.TrimPrefix(spec.Version, "v")
+	if installed != required {
+		return fmt.Sprintf(
+			"%s version %q does not match required %q: %s",
+			spec.Binary, installed, required, spec.InstallInstructions), nil
+	}
+	return "", nil
+}
+
+func installedVersion(ctx context.Context, spec Spec, path string) (string, error) {
 	output, err := exec.CommandContext(ctx, path, strings.Fields(spec.Install.VersionCommand)...).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("check %s version: %w: %s", spec.Binary, err, strings.TrimSpace(string(output)))
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		}
+		return "", fmt.Errorf("version check for %s: %w: %s", path, err, strings.TrimSpace(string(output)))
 	}
 
 	pattern := spec.Install.VersionRegex
@@ -216,14 +236,7 @@ func verifyExternalVersion(spec Spec, path string) (string, error) {
 	if len(match) < 2 {
 		return "", fmt.Errorf("check %s version: output %q does not match %q", spec.Binary, strings.TrimSpace(string(output)), pattern)
 	}
-	installed := strings.TrimPrefix(match[1], "v")
-	required := strings.TrimPrefix(spec.Version, "v")
-	if installed != required {
-		return fmt.Sprintf(
-			"%s version %q does not match required %q: %s",
-			spec.Binary, installed, required, spec.InstallInstructions), nil
-	}
-	return "", nil
+	return strings.TrimPrefix(match[1], "v"), nil
 }
 
 func executable(path string) bool {

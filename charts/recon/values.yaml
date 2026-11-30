@@ -1,0 +1,50 @@
+image:
+  repository: recon
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+service:
+  port: 8280
+
+# Appended to `reconctl serve`, e.g. ["--scan-concurrency=2"].
+extraArgs: []
+
+# Extra container environment variables, as Kubernetes EnvVar objects.
+env: []
+
+resources: {}
+
+serviceAccount:
+  create: true
+  # Defaults to the release fullname when create is true, and to "default" otherwise.
+  name: ""
+
+# A Role and RoleBinding granting get/list on Secrets and ConfigMaps in the
+# release namespace, which the interface uses to resolve secret references.
+rbac:
+  create: true
+
+# /data holds the embedded Postgres cluster and scan artifacts.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  size: 10Gi
+
+# Leave both empty to use the embedded Postgres under /data. Set one, not both.
+database:
+  url: ""
+  existingSecret:
+    name: ""
+    key: ""
+
+# Report export forwards renders to a facet server through FACET_URL.
+# enabled deploys the flanksource/facet chart beside recon; to use an existing
+# facet server instead, set enabled: false and url. Setting both is an error.
+# Every other key here is passed to the facet subchart.
+facet:
+  enabled: true
+  url: ""

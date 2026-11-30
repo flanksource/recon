@@ -191,9 +191,8 @@ describe("CredentialConfigForm", () => {
     await waitFor(() => expect(lookupFetcher).toHaveBeenCalled());
     expect(lookupFetcher.mock.calls[0]?.[0].descriptor).toEqual(
       expect.objectContaining({
-        url: "/api/v1/connection",
+        url: "/api/v1/connection?types=google_cloud",
         filter: "connection",
-        types: ["google_cloud"],
       }),
     );
     screen.getByRole("combobox", { name: /Connection/ });

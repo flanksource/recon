@@ -1,0 +1,15 @@
+[
+  { "type": "file", "name": "index", "label": "Overview" },
+  { "type": "section-header", "label": "Scan engines" },
+  "nuclei",
+  "trivy",
+  "prowler",
+  "inspec",
+  { "type": "section-header", "label": "Discovery engines" },
+  "subfinder",
+  "dnsx",
+  "naabu",
+  "httpx",
+  "tlsx",
+  "katana"
+]

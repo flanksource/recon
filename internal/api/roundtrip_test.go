@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
+	"github.com/flanksource/recon/internal/api/apitest"
 )
 
 func TestAPI(t *testing.T) {
@@ -55,7 +56,7 @@ var _ = Describe("TargetDocument", func() {
 
 				var target api.TargetDocument
 				Expect(json.Unmarshal(original, &target)).To(Succeed(), "decoding %s", path)
-				upgradeLegacyTarget(&target)
+				apitest.UpgradeLegacyTarget(&target)
 
 				encoded, err := json.Marshal(target)
 				Expect(err).ToNot(HaveOccurred())
@@ -167,29 +168,10 @@ var _ = Describe("TargetDocument", func() {
 	})
 })
 
-func upgradeLegacyTarget(target *api.TargetDocument) {
-	if target.Version >= api.TargetVersion {
-		return
-	}
-	target.ID = target.Host
-	for i, profile := range target.Profiles {
-		target.Profiles[i] = "scan:nuclei:" + profile
-	}
-}
-
 func upgradeLegacyJSON(original []byte) []byte {
 	var document map[string]any
 	Expect(json.Unmarshal(original, &document)).To(Succeed())
-	version, _ := document["version"].(float64)
-	if int(version) >= api.TargetVersion {
-		return original
-	}
-	document["version"] = api.TargetVersion
-	document["id"] = document["host"]
-	profiles, _ := document["profiles"].([]any)
-	for i, profile := range profiles {
-		profiles[i] = "scan:nuclei:" + profile.(string)
-	}
+	apitest.UpgradeLegacyDocument(document)
 	encoded, err := json.Marshal(document)
 	Expect(err).ToNot(HaveOccurred())
 	return encoded

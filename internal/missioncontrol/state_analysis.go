@@ -5,8 +5,7 @@ import (
 	"strings"
 	"time"
 
-	dutymodels "github.com/flanksource/duty/models"
-	dutytypes "github.com/flanksource/duty/types"
+	"github.com/flanksource/mission-control-sdk/go/clientapi"
 	"github.com/google/uuid"
 
 	"github.com/flanksource/recon/internal/api"
@@ -18,28 +17,28 @@ func InsightAnalysisID(configID uuid.UUID, resource api.Resource, engine, checkI
 	}, "|")))
 }
 
-func StateAnalysis(state api.InsightState, configID uuid.UUID) (dutymodels.ConfigAnalysis, error) {
+func StateAnalysis(state api.InsightState, configID uuid.UUID) (clientapi.ConfigAnalysis, error) {
 	analysisType, err := analysisTypeOf(state.State.Engine)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, err
+		return clientapi.ConfigAnalysis{}, err
 	}
 	status, err := analysisStatus(state.State.Status)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, err
+		return clientapi.ConfigAnalysis{}, err
 	}
 	first, err := stateTimestamp(state.State.FirstSeen)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, fmt.Errorf("finding state %s first seen: %w", state.State.ID, err)
+		return clientapi.ConfigAnalysis{}, fmt.Errorf("finding state %s first seen: %w", state.State.ID, err)
 	}
 	last, err := stateTimestamp(state.State.LastSeen)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, fmt.Errorf("finding state %s last seen: %w", state.State.ID, err)
+		return clientapi.ConfigAnalysis{}, fmt.Errorf("finding state %s last seen: %w", state.State.ID, err)
 	}
 	summary := state.Finding.GetName()
 	if summary == "" {
 		summary = state.State.CheckID
 	}
-	return dutymodels.ConfigAnalysis{
+	return clientapi.ConfigAnalysis{
 		ID:       InsightAnalysisID(configID, state.Resource, state.State.Engine, state.State.CheckID),
 		ConfigID: configID, Analyzer: state.State.CheckID, Summary: summary,
 		Message: message(state.Finding), Status: status,
@@ -51,12 +50,12 @@ func StateAnalysis(state api.InsightState, configID uuid.UUID) (dutymodels.Confi
 
 // ClosedStateAnalysis resolves the deterministic insight on its previous config
 // item before a resource link moves or disappears.
-func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason string) (dutymodels.ConfigAnalysis, error) {
+func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason string) (clientapi.ConfigAnalysis, error) {
 	analysis, err := StateAnalysis(state, configID)
 	if err != nil {
-		return dutymodels.ConfigAnalysis{}, err
+		return clientapi.ConfigAnalysis{}, err
 	}
-	analysis.Status = dutymodels.AnalysisStatusResolved
+	analysis.Status = clientapi.AnalysisStatusResolved
 	analysis.Analysis["finding_status"] = api.StatusResolved
 	analysis.Analysis["resolution_reason"] = reason
 	return analysis, nil
@@ -65,11 +64,11 @@ func ClosedStateAnalysis(state api.InsightState, configID uuid.UUID, reason stri
 func analysisStatus(status string) (string, error) {
 	switch status {
 	case api.StatusOpen, api.StatusManual:
-		return dutymodels.AnalysisStatusOpen, nil
+		return clientapi.AnalysisStatusOpen, nil
 	case api.StatusResolved:
-		return dutymodels.AnalysisStatusResolved, nil
+		return clientapi.AnalysisStatusResolved, nil
 	case api.StatusMuted:
-		return dutymodels.AnalysisStatusSilenced, nil
+		return clientapi.AnalysisStatusSilenced, nil
 	default:
 		return "", fmt.Errorf("unknown finding state status %q", status)
 	}
@@ -84,11 +83,11 @@ func stateTimestamp(value string) (time.Time, error) {
 	return time.Time{}, fmt.Errorf("invalid timestamp %q", value)
 }
 
-func stateAnalysisBody(state api.InsightState) dutytypes.JSONMap {
+func stateAnalysisBody(state api.InsightState) map[string]any {
 	body := analysisBody(state.Scan, state.Finding)
 	body["finding_state_id"] = state.State.ID
 	body["finding_status"] = state.State.Status
-	body["resource"] = dutytypes.JSONMap{
+	body["resource"] = map[string]any{
 		"provider": state.Resource.Provider, "scope": state.Resource.Scope,
 		"uid": state.Resource.UID, "name": state.Resource.Name, "type": state.Resource.Type,
 	}

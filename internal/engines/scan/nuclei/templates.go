@@ -30,6 +30,17 @@ func TemplateVersion() string {
 	return nucleiconfig.DefaultConfig.TemplateVersion
 }
 
+func checkTemplates() error {
+	index, err := LoadIndex(TemplatesDir())
+	if err != nil {
+		return err
+	}
+	if len(index.Templates) == 0 {
+		return fmt.Errorf("no readable templates at %s: run `reconctl engine templates update`", index.Root)
+	}
+	return nil
+}
+
 // InstallTemplates downloads the template corpus if it is absent.
 //
 // This is what provisioning means for a linked-in engine: the binary cannot be
@@ -46,7 +57,15 @@ func InstallTemplates() error {
 }
 
 // UpdateTemplates fetches the latest template release.
+//
+// A scan disables nuclei's update check for the rest of the process, and the
+// installer then treats every release as current, so an update after one would
+// succeed without fetching anything. It refuses instead.
 func UpdateTemplates() error {
+	if !nucleiconfig.DefaultConfig.CanCheckForUpdates() {
+		return fmt.Errorf("nuclei template updates are disabled in this process because a scan ran; " +
+			"run `reconctl engine templates update` on its own")
+	}
 	manager := &installer.TemplateManager{}
 	if err := manager.UpdateIfOutdated(); err != nil {
 		return fmt.Errorf("update nuclei templates at %s: %w", TemplatesDir(), err)

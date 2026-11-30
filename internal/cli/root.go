@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"sync"
 
 	"github.com/flanksource/clicky"
 	"github.com/spf13/cobra"
@@ -58,7 +59,7 @@ func New() *cobra.Command {
 	// kept off the generated HTTP surface: publishing the CLI would otherwise
 	// let an unauthenticated request migrate the schema, print the DSN, or start
 	// a second server inside this one.
-	for _, local := range []*cobra.Command{newMigrateCommand(), newDBCommand(), newServeCommand()} {
+	for _, local := range []*cobra.Command{newMigrateCommand(), newDBCommand(), newServeCommand(), newDoctorCommand()} {
 		clicky.MarkLocalOnly(local)
 		cmd.AddCommand(local)
 	}
@@ -68,17 +69,19 @@ func New() *cobra.Command {
 	// Entities are declared before the tree is generated and before any flag is
 	// parsed, so their subcommands exist to be parsed into. The database they
 	// need is attached later, in the PersistentPreRun below.
-	provisioner := engines.NewProvisioner(binDir)
-	scans = &scan.Runtime{Provisioner: provisioner, Root: root}
-	sweeps = &discovery.Runner{Provisioner: provisioner, Root: root}
-	liveness = &probes.Runner{}
-	registry = &entities.Registry{
-		Provisioner: provisioner,
-		Runtimes:    entities.Runtimes{Scans: scans, Discovery: sweeps, Probes: liveness},
-	}
-	registry.Register()
-	registerEngineCommands()
-	registerTargetCommands()
+	registerEntities.Do(func() {
+		provisioner := engines.NewProvisioner(binDir)
+		scans = &scan.Runtime{Provisioner: provisioner, Root: root}
+		sweeps = &discovery.Runner{Provisioner: provisioner, Root: root}
+		liveness = &probes.Runner{}
+		registry = &entities.Registry{
+			Provisioner: provisioner,
+			Runtimes:    entities.Runtimes{Scans: scans, Discovery: sweeps, Probes: liveness},
+		}
+		registry.Register()
+		registerEngineCommands()
+		registerTargetCommands()
+	})
 	clicky.GenerateCLI(cmd)
 
 	cmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
@@ -125,7 +128,14 @@ func New() *cobra.Command {
 // registry and opened are process-global because the entity handlers are
 // registered once, at construction, and have to reach whatever database the
 // flags eventually name.
+//
+// Clicky's entity registry is process-wide and appends on every registration,
+// so a second New would register every entity twice and bind the same flags
+// onto one command again. registerEntities keeps each New building its tree
+// from the one registration.
 var (
+	registerEntities sync.Once
+
 	registry *entities.Registry
 	scans    *scan.Runtime
 	sweeps   *discovery.Runner
@@ -144,8 +154,8 @@ func EntityRegistry() *entities.Registry { return registry }
 
 // needsDatabase reports whether this command needs a connection opened for it.
 //
-// The hand-written commands open their own — `db url` deliberately does so
-// without migrating — and `engine` does not touch the inventory at all.
+// The hand-written commands open their own when needed. Engine provisioning
+// and doctor do not touch the inventory.
 // Everything else is a generated entity command, which by definition reads a
 // table. Opening Postgres to print a help page would be a slow way to answer a
 // question that does not involve it.
@@ -155,7 +165,7 @@ func needsDatabase(cmd *cobra.Command) bool {
 	}
 	for current := cmd; current != nil; current = current.Parent() {
 		switch current.Name() {
-		case "migrate", "db", "serve", "engine", "ping":
+		case "migrate", "db", "serve", "engine", "ping", "doctor":
 			return false
 		}
 	}

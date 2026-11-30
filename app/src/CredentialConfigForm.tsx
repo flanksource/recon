@@ -74,9 +74,8 @@ function formForMethod(method: CredentialMethod): CredentialForm {
             type: "string",
             title: "Connection",
             "x-clicky-lookup": {
-              url: "/api/v1/connection",
+              url: `/api/v1/connection?${new URLSearchParams({ types: method.connection.type })}`,
               filter: "connection",
-              types: [method.connection.type],
             },
           },
         },
@@ -188,15 +187,8 @@ function methodForValue(methods: CredentialMethod[], value?: TargetCredentials):
   );
 }
 
-const defaultLookupFetcher: LookupFetcher = async ({ descriptor, query }) => {
-  const types = (descriptor as typeof descriptor & { types?: string[] }).types;
-  return fetchLookupOptions(
-    descriptor.url,
-    descriptor.filter,
-    query,
-    types?.length ? { types: types.join(",") } : {},
-  );
-};
+const defaultLookupFetcher: LookupFetcher = ({ descriptor, query }) =>
+  fetchLookupOptions(descriptor.url, descriptor.filter, query);
 
 export function CredentialConfigForm({ schema, value, onChange, lookupFetcher }: Props) {
   const methods = useMemo(() => credentialMethods(schema), [schema]);
