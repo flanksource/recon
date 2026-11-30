@@ -155,6 +155,9 @@ These administer the process and are kept off the HTTP surface.
 | Command | Purpose |
 |---|---|
 | `serve` | Serve the REST API and admin UI. Flags: `--host` (`localhost`), `--port` (`8280`), `--scan-concurrency` (`1`), `--namespace`, `--dev` |
+| `doctor` | Check every discovery and scan engine's local installation, version, and required assets |
 | `ping <host>` | Check a host's current HTTP reachability without scanning it |
 | `migrate` | Apply the declarative schema to the selected database |
 | `db url` | Print the DSN of the selected database |
+
+Run `reconctl doctor` after provisioning the engines. It reports the status of each engine, including whether the Nuclei template corpus is readable, and exits nonzero if a check fails. It needs no database or target credentials. To check the container image, run `docker run --rm --network none recon doctor --bin-dir /opt/recon/bin`.

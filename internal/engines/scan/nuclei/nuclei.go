@@ -39,10 +39,11 @@ func (Engine) Spec() engines.Spec {
 		// Linked in, so there is no binary to provision and the version is
 		// whatever recon was compiled against rather than a constraint to
 		// resolve. What still has to be present is the template corpus.
-		InProcess:       true,
-		Version:         nucleiconfig.Version,
-		Options:         engines.OptionsFromSections(catalog),
-		ValidateOptions: validateConfig,
+		InProcess:         true,
+		CheckDependencies: checkTemplates,
+		Version:           nucleiconfig.Version,
+		Options:           engines.OptionsFromSections(catalog),
+		ValidateOptions:   validateConfig,
 		Defaults: engines.DefaultProfile{
 			Name: "safe",
 			Comment: "Non-intrusive baseline, safe to run against production.\n" +
