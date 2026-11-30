@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { DropdownMenu } from "@flanksource/clicky-ui/components";
 import { TaskManagerButton } from "@flanksource/clicky-ui/data";
 import { useBrowserRouter } from "@flanksource/clicky-ui/rpc";
 import { InventoryView } from "./TargetsView";
@@ -31,6 +32,12 @@ const TABS = [
   { path: "/profiles", label: "Profiles" },
   { path: "/templates", label: "Templates" },
   { path: "/mutes", label: "Mutes" },
+];
+
+const DOCS_URL = "https://flanksource.github.io/recon/";
+const HELP_LINKS = [
+  { label: "Web app guide", href: `${DOCS_URL}guide/admin-app` },
+  { label: "Documentation", href: DOCS_URL },
 ];
 
 type AppProps = { accountControl?: ReactNode };
@@ -113,6 +120,22 @@ function AppContent({ accountControl }: AppProps) {
   );
   const headerActions = (
     <div className="flex items-center gap-2">
+      <DropdownMenu label="Help" role="dialog" menuLabel="Help links" variant="ghost">
+        {(closeMenu) =>
+          HELP_LINKS.map(({ label, href }) => (
+            <a
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={closeMenu}
+              className="block whitespace-nowrap px-3 py-1.5 text-sm text-popover-foreground hover:bg-accent focus-visible:bg-accent"
+            >
+              {label}
+            </a>
+          ))
+        }
+      </DropdownMenu>
       {taskButton}
       {accountControl}
     </div>

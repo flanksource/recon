@@ -59,7 +59,7 @@ func New() *cobra.Command {
 	// kept off the generated HTTP surface: publishing the CLI would otherwise
 	// let an unauthenticated request migrate the schema, print the DSN, or start
 	// a second server inside this one.
-	for _, local := range []*cobra.Command{newMigrateCommand(), newDBCommand(), newServeCommand()} {
+	for _, local := range []*cobra.Command{newMigrateCommand(), newDBCommand(), newServeCommand(), newDoctorCommand()} {
 		clicky.MarkLocalOnly(local)
 		cmd.AddCommand(local)
 	}
@@ -154,8 +154,8 @@ func EntityRegistry() *entities.Registry { return registry }
 
 // needsDatabase reports whether this command needs a connection opened for it.
 //
-// The hand-written commands open their own — `db url` deliberately does so
-// without migrating — and `engine` does not touch the inventory at all.
+// The hand-written commands open their own when needed. Engine provisioning
+// and doctor do not touch the inventory.
 // Everything else is a generated entity command, which by definition reads a
 // table. Opening Postgres to print a help page would be a slow way to answer a
 // question that does not involve it.
@@ -165,7 +165,7 @@ func needsDatabase(cmd *cobra.Command) bool {
 	}
 	for current := cmd; current != nil; current = current.Parent() {
 		switch current.Name() {
-		case "migrate", "db", "serve", "engine", "ping":
+		case "migrate", "db", "serve", "engine", "ping", "doctor":
 			return false
 		}
 	}

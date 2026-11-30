@@ -39,6 +39,7 @@ Engine binaries are provisioned into `.bin/` (override with `--bin-dir`). nuclei
 reconctl engine list
 reconctl engine install                   # every engine, or name them: httpx naabu subfinder dnsx
 reconctl engine templates update          # nuclei template corpus
+reconctl doctor                           # check all local engine installations
 ```
 
 Engines already resolvable are skipped unless `--force` is given.
@@ -63,3 +64,5 @@ task docs:build     # static site in docs/doc_build
 ```
 
 Pages live in `docs/content`. The redrawn UI screens in the Quick start are React components in `docs/components/demos`, built from `@flanksource/clicky-ui` and mounted in a shadow root so the admin app's styles do not mix with the docs theme. Their sample data is in `docs/components/demos/fixtures.ts`; keep its field names aligned with the API types in `app/src`.
+
+The Docs workflow builds the site for `/recon/`, updates the `gh-pages` branch, and deploys to GitHub Pages. Set the repository's Pages source to **GitHub Actions** before the first deployment.

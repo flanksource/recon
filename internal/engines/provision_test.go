@@ -63,6 +63,19 @@ var _ = Describe("PATH-only engine prerequisites", func() {
 		Expect(resolved).To(Equal(external))
 	})
 
+	It("reports the installed version and rejects an incompatible version in doctor", func() {
+		pathDir := GinkgoT().TempDir()
+		GinkgoT().Setenv("PATH", pathDir)
+		provisioner := engines.NewProvisioner(GinkgoT().TempDir())
+		spec := externalSpec()
+		path := writeExecutable(pathDir, spec.Version)
+		Expect(provisioner.Check(context.Background(), spec)).To(Equal(spec.Version + " (" + path + ")"))
+
+		writeExecutable(pathDir, "5.39.0")
+		_, err := provisioner.Check(context.Background(), spec)
+		Expect(err).To(MatchError(ContainSubstring("requires 5.40.0: pipx install")))
+	})
+
 	It("reports a PATH-only executable even when its version command fails", func() {
 		pathDir := GinkgoT().TempDir()
 		external := filepath.Join(pathDir, "prowler-test")
