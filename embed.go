@@ -8,6 +8,8 @@ package recon
 
 import "embed"
 
+//go:generate pnpm -C app build
+
 //go:embed all:app/dist
 var UI embed.FS
 
