@@ -232,9 +232,8 @@ tasks:
 
   app:build:
     desc: Type-check and build the admin app to app/dist.
-    dir: app
     cmds:
-      - pnpm build
+      - go generate .
 
   app:test:
     desc: Run the inventory app Vitest suite.
