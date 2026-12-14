@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/flanksource/commons/xdg"
+
 	recon "github.com/flanksource/recon"
 )
 
@@ -197,7 +199,7 @@ func ExtractEmbedded() (string, error) {
 		return "", err
 	}
 
-	base, err := os.UserCacheDir()
+	base, err := xdg.CacheDir()
 	if err != nil {
 		base = os.TempDir()
 	}

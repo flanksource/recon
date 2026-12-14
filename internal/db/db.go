@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
+
+	"github.com/flanksource/commons/xdg"
+
+	"gorm.io/gorm"
 
 	commonsdb "github.com/flanksource/commons-db/db"
-	"gorm.io/gorm"
 
 	"github.com/flanksource/recon/internal/schema"
 	"github.com/flanksource/recon/internal/store"
@@ -112,14 +114,7 @@ func Open(ctx context.Context, config Config) (*Handle, error) {
 	return handle, nil
 }
 
-// DefaultDataDir is where the embedded cluster lives when nothing else is
-// configured. It sits under the user cache directory rather than the repo: the
-// inventory describes live infrastructure and has no business inside a checkout
-// that might be shared or archived.
+// DefaultDataDir locates the persistent embedded cluster.
 func DefaultDataDir() (string, error) {
-	cache, err := os.UserCacheDir()
-	if err != nil {
-		return "", fmt.Errorf("resolve cache directory: %w", err)
-	}
-	return filepath.Join(cache, "flanksource", "recon", "postgres"), nil
+	return xdg.DataDir("recon", "postgres")
 }
