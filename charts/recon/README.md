@@ -1,3 +1,4 @@
+| `envFrom` | Environment variables from whole Secrets or ConfigMaps |
 # Recon
 
 Run `reconctl serve` on Kubernetes: the REST API, the web interface and every scan engine. By default the release also deploys a [facet](https://github.com/flanksource/facet) server, which report export renders HTML and PDF documents through.
@@ -21,15 +22,29 @@ Pass any other subcommand to run it instead, for example `docker run --rm regist
 
 ## Install
 
+Every recon release publishes `ghcr.io/flanksource/recon` and a chart of the same version that installs it.
+
 ```sh
-helm dependency update ./charts/recon
-helm upgrade --install recon ./charts/recon --namespace recon --create-namespace \
-  --set image.repository=registry.example.com/recon \
-  --set image.tag=0.1.0
+helm upgrade --install recon oci://ghcr.io/flanksource/charts/recon --namespace recon --create-namespace
 kubectl --namespace recon port-forward svc/recon 8280:8280
 ```
 
+To install from a checkout, run `helm dependency update ./charts/recon`, then use `./charts/recon` as the chart and set `image.repository` and `image.tag` to the image you pushed.
+
 Open `http://localhost:8280`. For a private registry, set `imagePullSecrets` to the names of existing registry Secrets in the namespace.
+
+## Sign-in
+
+**Without Clerk settings, recon has no sign-in: anyone who reaches the Service can start scans and read findings.** Set all three before you expose it outside the cluster:
+
+```sh
+kubectl --namespace recon create secret generic recon-env \
+  --from-literal=CLERK_PUBLISHABLE_KEY=... \
+  --from-literal=CLERK_SECRET_KEY=... \
+  --from-literal=CLERK_ORG_ID=...
+```
+
+Pass it with `--set envFrom[0].secretRef.name=recon-env`. The same Secret can hold `GITHUB_AUTH_TOKEN`, which `scorecard` needs.
 
 ## Report rendering
 
