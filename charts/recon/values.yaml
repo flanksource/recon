@@ -7,6 +7,10 @@ image:
 imagePullSecrets: []
 
 service:
+  # false creates no Service and listens on the pod's loopback only, so recon is
+  # reachable through `kubectl port-forward` and nothing else on the network. Use
+  # it when Clerk sign-in is not configured.
+  enabled: true
   port: 8280
 
 # Appended to `reconctl serve`, e.g. ["--scan-concurrency=2"].

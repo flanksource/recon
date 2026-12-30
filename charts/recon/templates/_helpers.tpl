@@ -62,3 +62,19 @@ mirrors facet.fullname in the flanksource/facet chart.
 {{- define "recon.dataClaimName" -}}
 {{- default (include "recon.fullname" .) .Values.persistence.existingClaim -}}
 {{- end -}}
+
+{{/*
+The kubelet reaches a pod by its address, so a server that only listens on
+loopback has to be checked from inside the container.
+*/}}
+{{- define "recon.healthCheck" -}}
+{{- if .Values.service.enabled -}}
+httpGet:
+  path: /health
+  port: http
+{{- else -}}
+exec:
+  command: [curl, --fail, --silent, --show-error, --max-time, "5", --output, /dev/null, "http://127.0.0.1:{{ .Values.service.port }}/health"]
+timeoutSeconds: 6
+{{- end -}}
+{{- end -}}
