@@ -118,6 +118,9 @@ RUN --mount=type=secret,id=github_token,required=false \
     && reconctl db url --data-dir /tmp/warm-postgres >/dev/null \
     && rm -rf /tmp/warm-postgres
 
+# Fails the build when an engine is missing, or older than recon supports.
+RUN reconctl doctor --bin-dir /opt/recon/bin
+
 WORKDIR /data
 VOLUME /data
 EXPOSE 8280

@@ -60,10 +60,76 @@ jobs:
           TAG: ${{ needs.create-release.outputs.tag }}
         run: gh release upload "$TAG" .release/* --clobber --repo "${{ github.repository }}"
 
+  image:
+    name: Publish container image
+    if: needs.create-release.outputs.published == 'true'
+    needs: create-release
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.create-release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@4d04d5d9486b7bd6fa91e7baf45bbb4f8b9deedd # v4.0.0
+
+      - name: Log in to the container registry
+        uses: docker/login-action@4907a6ddec9925e35a0a9e82d7399ccc52663121 # v4.1.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # REFRESH keeps a cached layer from pinning the engines to an earlier release.
+      - name: Build and push
+        uses: docker/build-push-action@bcafcacb16a39f128d818304e6c9c0c18556b85f # v7.1.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: REFRESH=${{ github.run_id }}
+          secrets: github_token=${{ secrets.GITHUB_TOKEN }}
+          tags: |
+            ghcr.io/flanksource/recon:${{ needs.create-release.outputs.tag }}
+            ghcr.io/flanksource/recon:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.create-release.outputs.tag }}
+
+  # The chart installs the image of the same release, so it comes after it.
+  chart:
+    name: Publish Helm chart
+    needs: [create-release, image]
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.create-release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Package and push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.create-release.outputs.tag }}
+        run: |
+          echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm package charts/recon --dependency-update --version "${TAG#v}" --app-version "$TAG"
+          helm push "recon-${TAG#v}.tgz" oci://ghcr.io/flanksource/charts
+
   publish-release:
     name: Publish release
     if: needs.create-release.outputs.published == 'true'
-    needs: [create-release, binaries]
+    needs: [create-release, binaries, image, chart]
     permissions:
       contents: write
     runs-on: ubuntu-latest

@@ -96,12 +96,7 @@ func (p *Provisioner) Install(ctx context.Context, spec Spec, all []Spec) (strin
 		return "", err
 	}
 
-	version := spec.Version
-	if version == "" {
-		version = "latest"
-	}
-
-	result, err := deps.InstallWithContext(ctx, spec.Install.Name, version,
+	result, err := deps.InstallWithContext(ctx, spec.Install.Name, spec.InstallVersion(),
 		deps.WithBinDir(p.BinDir),
 		deps.WithAppDir(p.AppDir),
 		deps.WithAssumeYes(p.AssumeYes),
@@ -114,6 +109,19 @@ func (p *Provisioner) Install(ctx context.Context, spec Spec, all []Spec) (strin
 	}
 
 	return p.Resolve(spec)
+}
+
+// InstallVersion is the version an install asks deps for.
+//
+// deps resolves a minimum such as ">=1.3.0" against the repository's git tags,
+// and a tag need not have been released. Asking for the latest release is the
+// same request without that gap, and doctor still checks the minimum.
+func (s Spec) InstallVersion() string {
+	minimum := s.Install.Manager == "github_release" && strings.HasPrefix(s.Version, ">=")
+	if s.Version == "" || minimum {
+		return "latest"
+	}
+	return s.Version
 }
 
 // Resolve locates an engine's binary without installing: the provisioned copy

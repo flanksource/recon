@@ -136,3 +136,24 @@ var _ = Describe("what an engine is installed from", func() {
 			"darwin-arm64", "trivy_{{.version}}_macOS-ARM64.tar.gz"))
 	})
 })
+
+var _ = Describe("the version an install asks for", func() {
+	spec := func(manager, version string) engines.Spec {
+		return engines.Spec{Version: version, Install: types.Package{Manager: manager}}
+	}
+
+	// A minimum is resolved against the repository's git tags, and a project can
+	// tag versions that it never releases: tlsx did with v1.5.1 to v1.5.4.
+	It("is the latest release when a GitHub release only has a minimum", func() {
+		Expect(spec("github_release", ">=1.3.0").InstallVersion()).To(Equal("latest"))
+	})
+
+	It("is the declared version otherwise", func() {
+		Expect(spec("github_release", "1.3.0").InstallVersion()).To(Equal("1.3.0"))
+		Expect(spec("omnitruck", ">=7.0.0").InstallVersion()).To(Equal(">=7.0.0"))
+	})
+
+	It("is the latest when none is declared", func() {
+		Expect(spec("github_release", "").InstallVersion()).To(Equal("latest"))
+	})
+})
