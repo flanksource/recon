@@ -1,2 +1,16 @@
 allowBuilds:
   esbuild: true
+minimumReleaseAgeExclude:
+  - '@flanksource/*'
+# Packages that import something they do not declare. A hoisted node_modules hides it;
+# pnpm's global virtual store resolves only what is declared.
+packageExtensions:
+  '@testing-library/jest-dom':
+    peerDependencies:
+      vitest: '*'
+  '@flanksource/icons':
+    peerDependencies:
+      '@iconify/react': '*'
+  country-flag-icons:
+    peerDependencies:
+      react: '*'

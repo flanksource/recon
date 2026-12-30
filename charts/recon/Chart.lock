@@ -1,6 +1,6 @@
 dependencies:
 - name: facet
   repository: https://flanksource.github.io/charts
-  version: 0.1.75
-digest: sha256:9f9272902b0e262efa16e134b6e10376b484e69f56abae8973a5a86f9b7b808f
-generated: "2026-11-28T22:11:14.220587+02:00"
+  version: 0.1.95
+digest: sha256:2613a645f713bc4778546f28a225e7e8f3be9cf8cd79837d1cff6cc0da5b9939
+generated: "2026-12-30T18:07:07.493781+02:00"

@@ -24,7 +24,9 @@ import (
 // serves an entity's verbs, and a route that read a path off the request would
 // let a caller read the server's filesystem.
 func registerTargetCommands() {
-	entity.RegisterSubCommand("target", newTargetImportCommand())
+	entity.RegisterSubCommandFn("target", func(target *cobra.Command) {
+		target.AddCommand(newTargetImportCommand())
+	}, entity.SubCommandOptions{Plain: true})
 }
 
 func newTargetImportCommand() *cobra.Command {

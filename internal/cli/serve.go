@@ -125,7 +125,7 @@ func serve(
 	if err != nil {
 		return err
 	}
-	defer listener.Close()
+	defer func() { _ = listener.Close() }()
 
 	ctx, cancel := context.WithCancel(cmd.Context())
 	schedulesDone := make(chan struct{})

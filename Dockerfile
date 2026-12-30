@@ -18,11 +18,11 @@
 # FACET_URL to a facet server (`facet serve`) so it renders there, because the
 # image carries no Chromium of its own.
 
-ARG GO_VERSION=1.27.4
+ARG GO_VERSION=1.27.5
 ARG NODE_VERSION=24
 ARG PYTHON_VERSION=3.12
 ARG PNPM_VERSION=11.22.0
-ARG FACET_VERSION=0.1.75
+ARG FACET_VERSION=0.1.95
 
 FROM node:${NODE_VERSION}-bookworm-slim AS ui
 ARG PNPM_VERSION
@@ -62,8 +62,8 @@ RUN python -m venv /opt/prowler \
 FROM debian:bookworm-slim AS facet
 ARG FACET_VERSION
 ARG TARGETARCH
-ARG FACET_SHA256_AMD64=3c7c0c6c4d8a4d898ac0f7f3ae2386dd3554b7bae81b930741c4e4237b6d786d
-ARG FACET_SHA256_ARM64=d7579d3ab426d26a7a420b9514c8c6195ff470c4b5f65ba83aa7672d5d575ab7
+ARG FACET_SHA256_AMD64=29705a80cb27f3d1b47ca9f5fd6f0a039817b533e3522a47f88d9c5542b1ac96
+ARG FACET_SHA256_ARM64=87e6820899f55e7a3debf7a0041bb57a84dda6bd9a9d88de6aefc06c44e5ecd4
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/*
