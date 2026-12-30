@@ -136,7 +136,7 @@ describe("CredentialConfigForm", () => {
     expect(screen.getByRole("combobox", { name: "Authentication method" })).toHaveValue(
       "api-token",
     );
-    expect(screen.getByRole("textbox", { name: "Static value" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "API token" })).toHaveValue("");
 
     const source = screen.getByRole("combobox", {
       name: "Secret value source",
@@ -152,7 +152,7 @@ describe("CredentialConfigForm", () => {
     await act(async () => {
       fireEvent.mouseDown(screen.getByRole("option", { name: "Value" }));
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "Static value" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "API token" }), {
       target: { value: "replacement-token" },
     });
     expect(onChange).toHaveBeenLastCalledWith({

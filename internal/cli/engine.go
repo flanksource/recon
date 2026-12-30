@@ -84,8 +84,9 @@ func selectEngines(names []string) ([]engineKind, error) {
 // `engine` entity command, rather than declaring a second command with the same
 // name. Installing is an action on an engine, not a resource of its own.
 func registerEngineCommands() {
-	entity.RegisterSubCommand("engine", newEngineInstallCommand())
-	entity.RegisterSubCommand("engine", newEngineTemplatesCommand())
+	entity.RegisterSubCommandFn("engine", func(engine *cobra.Command) {
+		engine.AddCommand(newEngineInstallCommand(), newEngineTemplatesCommand())
+	}, entity.SubCommandOptions{Plain: true})
 }
 
 // newEngineTemplatesCommand provisions what an in-process engine actually needs.

@@ -176,7 +176,7 @@ describe("provider target credentials", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit target" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Static value" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "API token" }), {
       target: { value: "replacement-token" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -194,7 +194,7 @@ describe("provider target credentials", () => {
     ]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Edit target" }));
-    expect(screen.getByRole("textbox", { name: "Static value" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "API token" })).toHaveValue("");
     fireEvent.click(screen.getByRole("button", { name: "Clear credential" }));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 

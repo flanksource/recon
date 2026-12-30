@@ -163,6 +163,8 @@ function valueFromSecret(value: Exclude<SecretKeyValue, { kind: "value" }>): Cre
       return { onePassword: value.ref };
     case "serviceaccount":
       throw new Error("service-account credentials are not allowed");
+    case "oidc":
+      throw new Error("OIDC credentials are not allowed");
   }
 }
 
