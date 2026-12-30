@@ -41,7 +41,8 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
 COPY --from=ui /src/app/dist ./app/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    go build -trimpath -o /out/reconctl ./cmd/reconctl
+    go generate ./internal/engines/scan/prowler/catalog \
+    && go build -trimpath -o /out/reconctl ./cmd/reconctl
 
 # Prowler is a Python tool recon only locates on PATH, so it is installed from the
 # commit the embedded catalogue and argument schema were generated against.

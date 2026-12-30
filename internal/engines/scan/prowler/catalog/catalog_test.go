@@ -1,6 +1,7 @@
 package catalog_test
 
 import (
+	"errors"
 	"sync"
 	"testing/fstest"
 
@@ -10,8 +11,17 @@ import (
 	"github.com/flanksource/recon/internal/engines/scan/prowler/catalog"
 )
 
+// requireCatalogue skips a check of the real catalogue in a build without it.
+func requireCatalogue() {
+	GinkgoHelper()
+	if _, err := catalog.Embedded(); errors.Is(err, catalog.ErrNotGenerated) {
+		Skip(err.Error())
+	}
+}
+
 var _ = Describe("Prowler catalogue", func() {
 	It("loads the generated embedded catalogue", func() {
+		requireCatalogue()
 		loaded, err := catalog.Embedded()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(loaded.ValidatePinned()).To(Succeed())
@@ -19,28 +29,30 @@ var _ = Describe("Prowler catalogue", func() {
 	})
 
 	It("loads the embedded catalogue once for concurrent callers", func() {
+		requireCatalogue()
 		const callerCount = 8
 		loaded := make([]*catalog.Catalog, callerCount)
-		errors := make([]error, callerCount)
+		failures := make([]error, callerCount)
 		var callers sync.WaitGroup
 		callers.Add(callerCount)
 		for index := range callerCount {
 			go func() {
 				defer GinkgoRecover()
 				defer callers.Done()
-				loaded[index], errors[index] = catalog.Embedded()
+				loaded[index], failures[index] = catalog.Embedded()
 			}()
 		}
 		callers.Wait()
 
-		Expect(errors).To(ConsistOf(make([]error, callerCount)))
+		Expect(failures).To(ConsistOf(make([]error, callerCount)))
 		for index := 1; index < callerCount; index++ {
 			Expect(loaded[index]).To(BeIdenticalTo(loaded[0]))
 		}
 	})
 
 	It("matches the pinned upstream corpus", func() {
-		loaded, err := catalog.Load("../../../../../third_party/prowler")
+		requireCatalogue()
+		loaded, err := catalog.Embedded()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(loaded.Manifest).To(Equal(catalog.Manifest{
 			Version:                catalog.ProwlerVersion,
@@ -48,9 +60,9 @@ var _ = Describe("Prowler catalogue", func() {
 			ProviderCount:          23,
 			StaticProviderCount:    20,
 			DynamicProviderCount:   3,
-			CheckCount:             1586,
-			ComplianceFileCount:    111,
-			ProfileProjectionCount: 141,
+			CheckCount:             1690,
+			ComplianceFileCount:    116,
+			ProfileProjectionCount: 155,
 			Digest:                 loaded.Manifest.Digest,
 		}))
 		Expect(loaded.CheckIDs("e2enetworks")).To(HaveLen(27))
@@ -175,7 +187,7 @@ var _ = Describe("Prowler catalogue", func() {
 
 func upstreamFixture() fstest.MapFS {
 	fixture := fstest.MapFS{
-		"prowler/config/config.py": {Data: []byte(`prowler_version = "5.40.0"`)},
+		"prowler/config/config.py": {Data: []byte(`prowler_version = "5.55.0"`)},
 	}
 	for _, provider := range []string{"aws", "e2enetworks", "gcp", "iac", "image", "llm"} {
 		fixture["prowler/providers/"+provider+"/"+provider+"_provider.py"] = &fstest.MapFile{Data: []byte("class Provider: pass")}

@@ -74,12 +74,12 @@ var _ = Describe("an engine spec", func() {
 		It("accepts an explicitly external PATH prerequisite without a deps package", func() {
 			spec := spawned()
 			spec.Provisioning = engines.ProvisioningPathOnly
-			spec.Version = "5.40.0"
+			spec.Version = "5.55.0"
 			spec.Install = types.Package{
 				VersionCommand: "--version",
 				VersionRegex:   `prowler\s+(\d+\.\d+\.\d+)`,
 			}
-			spec.InstallInstructions = "pipx install prowler==5.40.0"
+			spec.InstallInstructions = "pipx install prowler==5.55.0"
 
 			Expect(spec.Validate()).To(Succeed())
 		})
@@ -87,7 +87,7 @@ var _ = Describe("an engine spec", func() {
 		It("requires external install instructions for a PATH-only prerequisite", func() {
 			spec := spawned()
 			spec.Provisioning = engines.ProvisioningPathOnly
-			spec.Version = "5.40.0"
+			spec.Version = "5.55.0"
 			spec.Install = types.Package{VersionCommand: "--version"}
 
 			Expect(spec.Validate()).To(MatchError(ContainSubstring("install instructions are required")))

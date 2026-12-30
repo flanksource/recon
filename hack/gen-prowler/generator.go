@@ -14,11 +14,15 @@ import (
 	"github.com/flanksource/recon/internal/engines/scan/prowler/schema"
 )
 
+const prowlerRepository = "https://github.com/prowler-cloud/prowler.git"
+
 type Options struct {
 	RepositoryRoot string
 	SourceDir      string
 	BridgePath     string
 	Check          bool
+	// Catalog writes only the check catalogue, which is not committed.
+	Catalog bool
 }
 
 func Generate(ctx context.Context, options Options) error {
@@ -26,8 +30,16 @@ func Generate(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
+	if resolved.SourceDir == "" {
+		if resolved.SourceDir, err = fetchPinnedSource(ctx, resolved.RepositoryRoot); err != nil {
+			return err
+		}
+	}
 	if err := validatePinnedSource(ctx, resolved.SourceDir); err != nil {
 		return err
+	}
+	if resolved.Catalog {
+		return generateCatalog(resolved)
 	}
 	argumentData, err := exportArguments(ctx, resolved)
 	if err != nil {
@@ -45,7 +57,7 @@ func Generate(ctx context.Context, options Options) error {
 	if err != nil {
 		return err
 	}
-	artifacts, err := buildArtifacts(argumentCatalog, checkCatalog, catalogData)
+	artifacts, err := buildArtifacts(argumentCatalog, checkCatalog)
 	if err != nil {
 		return err
 	}
@@ -70,9 +82,7 @@ func resolveOptions(options Options) (Options, error) {
 		return Options{}, fmt.Errorf("resolve repository root: %w", err)
 	}
 	options.RepositoryRoot = root
-	if options.SourceDir == "" {
-		options.SourceDir = filepath.Join(root, "third_party", "prowler")
-	} else if !filepath.IsAbs(options.SourceDir) {
+	if options.SourceDir != "" && !filepath.IsAbs(options.SourceDir) {
 		options.SourceDir = filepath.Join(root, options.SourceDir)
 	}
 	if options.BridgePath == "" {
@@ -81,6 +91,50 @@ func resolveOptions(options Options) (Options, error) {
 		options.BridgePath = filepath.Join(root, options.BridgePath)
 	}
 	return options, nil
+}
+
+// generateCatalog writes the catalogue once it matches the digest recorded in
+// the committed schema manifest, so a build embeds exactly what was reviewed.
+func generateCatalog(options Options) error {
+	data, manifest, err := catalog.Generate(options.SourceDir)
+	if err != nil {
+		return err
+	}
+	registry, err := schema.Embedded()
+	if err != nil {
+		return err
+	}
+	if manifest.Digest != registry.Manifest.CatalogDigest {
+		return fmt.Errorf("prowler catalogue digest is %s, but the committed schema manifest records %s: regenerate the schemas",
+			manifest.Digest, registry.Manifest.CatalogDigest)
+	}
+	path := filepath.Join(options.RepositoryRoot, filepath.FromSlash(catalogArtifactPath))
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return fmt.Errorf("write the Prowler catalogue: %w", err)
+	}
+	return nil
+}
+
+// fetchPinnedSource returns a checkout of the pinned commit under .tmp, which it
+// reuses when an earlier run already fetched it.
+func fetchPinnedSource(ctx context.Context, root string) (string, error) {
+	source := filepath.Join(root, ".tmp", "prowler-"+schema.PinnedCommit)
+	if _, err := os.Stat(filepath.Join(source, "prowler")); err == nil {
+		return source, nil
+	}
+	if err := os.MkdirAll(source, 0o755); err != nil {
+		return "", fmt.Errorf("create the Prowler source directory: %w", err)
+	}
+	for _, arguments := range [][]string{
+		{"init", "--quiet"},
+		{"fetch", "--quiet", "--depth", "1", prowlerRepository, schema.PinnedCommit},
+		{"checkout", "--quiet", "--detach", "FETCH_HEAD"},
+	} {
+		if _, err := gitOutput(ctx, source, arguments...); err != nil {
+			return "", err
+		}
+	}
+	return source, nil
 }
 
 func validatePinnedSource(ctx context.Context, source string) error {
@@ -108,7 +162,7 @@ func gitOutput(ctx context.Context, source string, arguments ...string) (string,
 	command.Stderr = &stderr
 	output, err := command.Output()
 	if err != nil {
-		return "", fmt.Errorf("inspect Prowler source with git: %w: %s", err, strings.TrimSpace(stderr.String()))
+		return "", fmt.Errorf("git %s in the Prowler source: %w: %s", arguments[0], err, strings.TrimSpace(stderr.String()))
 	}
 	return strings.TrimSpace(string(output)), nil
 }
