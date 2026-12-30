@@ -25,7 +25,7 @@ import (
 // resolved its subject to a row recon holds.
 const upsertChecksSQL = `
 INSERT INTO checks (
-    engine, check_id, name, severity, type, remediation, reference, tags,
+    engine, check_id, name, severity, type, remediation, reference, tags, aliases,
     first_seen, last_seen, created_at, updated_at
 )
 SELECT CAST(@engine AS text), f.check_id,
@@ -34,6 +34,8 @@ SELECT CAST(@engine AS text), f.check_id,
        f.engine, f.remediation ->> 'desc',
        COALESCE(ARRAY(SELECT jsonb_array_elements_text(f.remediation -> 'references')), '{}'),
        f.tags,
+       -- Engines name an alias as a tag, alias:<id>.
+       ARRAY(SELECT substr(tag, 7) FROM unnest(f.tags) AS tag WHERE tag LIKE 'alias:%' ORDER BY tag),
        CAST(@at AS timestamptz), CAST(@at AS timestamptz), now(), now()
 FROM (
     -- Only the identity and description columns, not the whole row: the record
@@ -57,6 +59,8 @@ ON CONFLICT (engine, check_id) DO UPDATE SET
                        THEN EXCLUDED.reference ELSE checks.reference END,
     tags        = CASE WHEN cardinality(EXCLUDED.tags) > 0
                        THEN EXCLUDED.tags ELSE checks.tags END,
+    aliases     = CASE WHEN cardinality(EXCLUDED.aliases) > 0
+                       THEN EXCLUDED.aliases ELSE checks.aliases END,
     first_seen  = LEAST(checks.first_seen, EXCLUDED.first_seen),
     last_seen   = GREATEST(checks.last_seen, EXCLUDED.last_seen),
     updated_at  = now()

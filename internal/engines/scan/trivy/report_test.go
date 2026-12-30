@@ -10,6 +10,7 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
+	"github.com/flanksource/recon/internal/engines/scan/repository"
 	"github.com/flanksource/recon/internal/ocsf"
 )
 
@@ -28,7 +29,7 @@ const contextID = "build-artifacts"
 // something trivy actually wrote is the whole point of the fixture.
 func fixture() *parsed {
 	GinkgoHelper()
-	report, err := readReport(filepath.Join("testdata", "filesystem-report.json"), contextID)
+	report, err := readReport(filepath.Join("testdata", "filesystem-report.json"), contextID, "")
 	Expect(err).ToNot(HaveOccurred())
 	return report
 }
@@ -182,7 +183,7 @@ var _ = Describe("reading a report that is not all findings", func() {
 	parse := func(body string) (*parsed, error) {
 		var report document
 		Expect(json.Unmarshal([]byte(body), &report)).To(Succeed())
-		return report.parse(contextID)
+		return report.parse(contextID, "")
 	}
 
 	It("counts a passing check without reporting it", func() {
@@ -245,7 +246,7 @@ var _ = Describe("a report recon cannot read", func() {
 		path := filepath.Join(GinkgoT().TempDir(), "report.json")
 		Expect(os.WriteFile(path, []byte(`{"SchemaVersion": 3}`), 0o600)).To(Succeed())
 
-		_, err := readReport(path, contextID)
+		_, err := readReport(path, contextID, "")
 		Expect(err).To(MatchError(ContainSubstring("schema version 3, not 2")))
 	})
 
@@ -253,7 +254,7 @@ var _ = Describe("a report recon cannot read", func() {
 		path := filepath.Join(GinkgoT().TempDir(), "trivy-broken.json")
 		Expect(os.WriteFile(path, []byte(`{"SchemaVersion":`), 0o600)).To(Succeed())
 
-		_, err := readReport(path, contextID)
+		_, err := readReport(path, contextID, "")
 		Expect(err).To(MatchError(ContainSubstring("trivy-broken.json")))
 	})
 })
@@ -269,4 +270,28 @@ var _ = Describe("naming a retained report", func() {
 		// and must not share one report.
 		Entry("an id already holding the escape", "a_b", "trivy-a_5fb.json"),
 	)
+})
+
+var _ = Describe("reading a trivy report about a repository", func() {
+	const url = "https://github.com/acme/api.git"
+
+	It("files it under the identity every repository engine shares", func() {
+		report, err := readReport(filepath.Join("testdata", "filesystem-report.json"), contextID, url)
+		Expect(err).ToNot(HaveOccurred())
+
+		shared := repository.Resource(contextID, url)
+		Expect(report.Resource(contextID)).To(Equal(shared))
+		Expect(report.Findings[0].Resources).To(Equal([]api.ResourceRef{shared.Ref()}))
+	})
+
+	It("records the GHSA a CVE is also known by, and not a distribution's bundle advisory", func() {
+		var report document
+		Expect(json.Unmarshal([]byte(`{"SchemaVersion": 2, "Results": [{"Target": "go.mod", "Class": "lang-pkgs",
+			"Vulnerabilities": [{"VulnerabilityID": "CVE-2026-62290", "PkgName": "cert-manager", "Severity": "HIGH",
+				"VendorIDs": ["GHSA-8rvj-mm4h-c258", "DSA-5000-1"]}]}]}`), &report)).To(Succeed())
+		found, err := report.parse(contextID, url)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(found.Findings[0].Tags).To(Equal([]string{
+			"alias:GHSA-8rvj-mm4h-c258", "class:lang-pkgs", "package:cert-manager"}))
+	})
 })

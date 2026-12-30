@@ -154,8 +154,17 @@ export function resolveProviderContextEngine(
   if (matches.length === 0) {
     throw new Error(`No scan engine defines context options for provider "${provider}"`);
   }
-  if (matches.length > 1) {
-    throw new Error(`Multiple scan engines define context options for provider "${provider}"`);
+  // Engines may share a provider, but only by declaring the same context: then any
+  // of them describes the target's form. The server refuses the ones that differ.
+  const contextOf = (engine: Engine) =>
+    JSON.stringify(
+      engine.options.variants.find((variant) => variant.id === provider)?.contextSchema,
+    );
+  const differs = matches.find((engine) => contextOf(engine) !== contextOf(matches[0]));
+  if (differs) {
+    throw new Error(
+      `Scan engines ${matches[0].name} and ${differs.name} define different context options for provider "${provider}"`,
+    );
   }
   return matches[0];
 }

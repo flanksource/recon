@@ -6,9 +6,9 @@ package scan
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
-	"strings"
 	"sync"
 
 	"github.com/flanksource/recon/internal/api"
@@ -159,45 +159,49 @@ func Get(name string) (Engine, error) {
 	return engine, nil
 }
 
-// ForProvider returns the one engine that declares context options for a
-// provider.
+// ForProvider returns an engine that declares context options for a provider.
 //
 // A provider-context target names a provider, not an engine: an operator adds
-// "this container image" or "this GCP project" and the engine that can scan it
-// follows from that. Resolving it here rather than assuming one engine is what
-// lets a second provider-backed engine exist at all.
+// "this container image" or "this repository" and the engines that can scan it
+// follow from that.
 //
-// Two engines claiming one provider is a wiring error, not a preference between
-// them — the target would validate against whichever won a map iteration — so it
-// is reported rather than resolved.
+// Several engines may read one provider, and then any of them validates its
+// targets, provided they declare the same context and credentials. Where they
+// differ there is no right answer — the target would validate against whichever
+// came first — so it is reported rather than resolved.
 func ForProvider(provider string) (Engine, error) {
-	var found []Engine
-	for _, engine := range All() {
+	return sharedEngine(provider, All())
+}
+
+func sharedEngine(provider string, candidates []Engine) (Engine, error) {
+	var found Engine
+	var declared string
+	for _, engine := range candidates {
 		options := engine.Spec().Options
 		if options.Discriminator != "provider" {
 			continue
 		}
 		for _, variant := range options.Variants {
-			if variant.ID == provider && variant.ContextSchema != nil {
-				found = append(found, engine)
-				break
+			if variant.ID != provider || variant.ContextSchema == nil {
+				continue
 			}
+			encoded, err := json.Marshal([]any{variant.ContextSchema, variant.CredentialSchema})
+			if err != nil {
+				return nil, fmt.Errorf("%s provider %s schema: %w", engine.Spec().Name, provider, err)
+			}
+			if found == nil {
+				found, declared = engine, string(encoded)
+			} else if declared != string(encoded) {
+				return nil, fmt.Errorf("scan engines %s and %s define different context options for provider %q",
+					found.Spec().Name, engine.Spec().Name, provider)
+			}
+			break
 		}
 	}
-
-	switch len(found) {
-	case 1:
-		return found[0], nil
-	case 0:
+	if found == nil {
 		return nil, fmt.Errorf("no scan engine defines context options for provider %q", provider)
-	default:
-		names := make([]string, 0, len(found))
-		for _, engine := range found {
-			names = append(names, engine.Spec().Name)
-		}
-		return nil, fmt.Errorf("scan engines %s both define context options for provider %q",
-			strings.Join(names, " and "), provider)
 	}
+	return found, nil
 }
 
 // All returns every registered engine, ordered by name.

@@ -12,6 +12,8 @@ import (
 
 	"github.com/flanksource/recon/internal/api"
 	"github.com/flanksource/recon/internal/configdb"
+	"github.com/flanksource/recon/internal/engines/scan"
+	"github.com/flanksource/recon/internal/engines/scan/repository"
 	"github.com/flanksource/recon/internal/ocsf"
 )
 
@@ -57,6 +59,9 @@ type vulnerability struct {
 	References       []string `json:"References"`
 	CweIDs           []string `json:"CweIDs"`
 	PublishedDate    string   `json:"PublishedDate"`
+	// VendorIDs are the ids the advisory source uses for the same vulnerability,
+	// which is where the GHSA id of a CVE is.
+	VendorIDs []string `json:"VendorIDs"`
 }
 
 type misconfiguration struct {
@@ -106,7 +111,11 @@ type parsed struct {
 	// only thing distinguishing an image called `app` from a directory of the
 	// same name.
 	ArtifactType string
-	templates    map[string]struct{}
+	// RepositoryURL is the clone URL when the target is a repository, and empty
+	// otherwise. Not read off ArtifactType: trivy also calls a directory holding a
+	// checkout a repository.
+	RepositoryURL string
+	templates     map[string]struct{}
 }
 
 // Resource is the one subject a trivy report is about.
@@ -117,6 +126,9 @@ type parsed struct {
 // package it did not report a CVE for was not asserted to be clean, which is
 // why PassRecorded is false for this engine and why nothing here resolves.
 func (p *parsed) Resource(targetID string) api.Resource {
+	if p.RepositoryURL != "" {
+		return repository.Resource(targetID, p.RepositoryURL)
+	}
 	kind := p.ArtifactType
 	if kind == "" {
 		kind = "unknown"
@@ -128,7 +140,7 @@ func (p *parsed) Resource(targetID string) api.Resource {
 	return api.Resource{
 		Provider: "trivy", Scope: targetID, UID: artifact,
 		Kind: api.KindArtifact, Type: kind, Name: artifact,
-		TargetID: targetID,
+		TargetID:    targetID,
 		ExternalIDs: configdb.ExternalIDs(artifact, artifact),
 	}
 }
@@ -136,29 +148,10 @@ func (p *parsed) Resource(targetID string) api.Resource {
 // ReportFile names the retained report for one provider context. Per context
 // rather than one merged document, because that is the shape trivy produced and
 // what someone re-running it by hand would get back.
-func ReportFile(contextID string) string { return "trivy-" + slug(contextID) + ".json" }
-
-// slug makes a context id safe to use as a file name without making two
-// different ids collide on one — the replacement is escaped, not dropped.
-func slug(value string) string {
-	var out strings.Builder
-	for _, symbol := range value {
-		switch {
-		case symbol >= 'a' && symbol <= 'z', symbol >= 'A' && symbol <= 'Z',
-			symbol >= '0' && symbol <= '9', symbol == '-', symbol == '.':
-			out.WriteRune(symbol)
-		default:
-			fmt.Fprintf(&out, "_%02x", symbol)
-		}
-	}
-	if out.Len() == 0 {
-		return "context"
-	}
-	return out.String()
-}
+func ReportFile(contextID string) string { return "trivy-" + scan.ContextSlug(contextID) + ".json" }
 
 // readReport parses one context's report.
-func readReport(path, targetID string) (*parsed, error) {
+func readReport(path, targetID, repositoryURL string) (*parsed, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read trivy report: %w", err)
@@ -173,7 +166,7 @@ func readReport(path, targetID string) (*parsed, error) {
 			"trivy report %s is schema version %d, not %d: the fields recon reads have moved",
 			filepath.Base(path), report.SchemaVersion, reportSchemaVersion)
 	}
-	return report.parse(targetID)
+	return report.parse(targetID, repositoryURL)
 }
 
 // parse turns a report into findings.
@@ -181,10 +174,11 @@ func readReport(path, targetID string) (*parsed, error) {
 // A result with no findings is still counted: "trivy read this package
 // inventory and everything in it was clean" is the difference between a scan
 // that worked and one that never looked, and only the counts carry it.
-func (d document) parse(targetID string) (*parsed, error) {
+func (d document) parse(targetID, repositoryURL string) (*parsed, error) {
 	found := &parsed{
 		Artifact: d.ArtifactName, ArtifactType: d.ArtifactType,
-		templates: map[string]struct{}{},
+		RepositoryURL: repositoryURL,
+		templates:     map[string]struct{}{},
 	}
 	host := d.ArtifactName
 	if host == "" {
@@ -390,6 +384,13 @@ func vulnerabilityFinding(raw json.RawMessage, context findingContext) (api.Find
 		name = record.VulnerabilityID + " in " + record.PkgName
 	}
 	tags := append([]string{"package", record.PkgName, "status", record.Status}, cweTags(record.CweIDs)...)
+	for _, id := range record.VendorIDs {
+		// Only GHSA: a distribution advisory such as DSA covers several CVEs, and as
+		// an alias it would merge vulnerabilities that are not the same one.
+		if strings.HasPrefix(id, "GHSA-") {
+			tags = append(tags, repository.AliasKey, id)
+		}
+	}
 	timestamp := record.PublishedDate
 	if timestamp == "" {
 		timestamp = context.Timestamp

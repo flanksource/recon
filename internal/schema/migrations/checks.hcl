@@ -58,6 +58,13 @@ table "checks" {
     type    = sql("text[]")
     default = sql("'{}'::text[]")
   }
+  // Every other id the check is known by: a CVE's GHSA, an OSV entry's CVE. What
+  // recognises one advisory two engines report under different ids as one.
+  column "aliases" {
+    null    = false
+    type    = sql("text[]")
+    default = sql("'{}'::text[]")
+  }
 
   column "first_seen" {
     null = false
@@ -96,5 +103,9 @@ table "checks" {
   index "checks_tags_idx" {
     type    = GIN
     columns = [column.tags]
+  }
+  index "checks_aliases_idx" {
+    type    = GIN
+    columns = [column.aliases]
   }
 }

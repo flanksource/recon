@@ -326,6 +326,20 @@ func (s *Store) FinalizeScan(ctx context.Context, options FinalizeScanOptions) e
 		}); err != nil {
 			return err
 		}
+		// Only a run that finished: one that stopped early did not look at everything
+		// it was pointed at, and its silence would read as an answer.
+		if phase == api.PhaseDone {
+			examined := make([]string, 0, len(ids))
+			for _, id := range ids {
+				examined = append(examined, id)
+			}
+			if err := recordCoverage(tx, runCoverage{
+				ScanID: options.Scan.ID, Engine: options.Scan.Engine, Profile: options.Scan.Profile,
+				At: seen, Resources: examined,
+			}); err != nil {
+				return err
+			}
+		}
 
 		// Skipped for a run with nothing to capture: an engine that runs in this
 		// process leaves no streams, and an empty row would make the API report

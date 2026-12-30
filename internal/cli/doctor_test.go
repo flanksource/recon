@@ -24,7 +24,7 @@ var _ = Describe("doctor", func() {
 		root.SetErr(&out)
 		root.SetArgs([]string{"doctor", "--bin-dir", bin, "--db-url", "not-a-database-url"})
 
-		Expect(root.Execute()).To(MatchError("10 of 10 engine checks failed"))
+		Expect(root.Execute()).To(MatchError("12 of 12 engine checks failed"))
 		Expect(out.String()).To(ContainSubstring("FAIL dnsx: version check"))
 		Expect(out.String()).To(ContainSubstring("missing runtime dependency"))
 		Expect(out.String()).To(ContainSubstring("FAIL nuclei: no readable templates"))

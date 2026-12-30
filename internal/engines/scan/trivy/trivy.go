@@ -161,7 +161,7 @@ func validateConfig(config map[string]any) error {
 		return err
 	}
 
-	enabled := stringList(config["scanners"])
+	enabled := engines.StringList(config["scanners"])
 	for _, scanner := range slices.Sorted(maps.Keys(scannerOptions)) {
 		if slices.Contains(enabled, scanner) {
 			continue
@@ -192,7 +192,7 @@ func configured(config map[string]any, key string) bool {
 	case string:
 		return typed != ""
 	}
-	if list, ok := asList(value); ok {
+	if list, ok := engines.AsList(value); ok {
 		return len(list) > 0
 	}
 	return true
