@@ -1,0 +1,5 @@
+The check catalogue, catalog.generated.json.xz, is not committed. Images and tagged releases generate it with:
+
+    go generate ./internal/engines/scan/prowler/catalog
+
+This file is what lets the package compile without it.

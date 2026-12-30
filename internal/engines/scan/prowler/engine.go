@@ -1,6 +1,7 @@
 package prowler
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/flanksource/deps/pkg/types"
@@ -65,6 +66,10 @@ func newEngine() (Engine, error) {
 		Install: types.Package{
 			VersionCommand: "--version",
 			VersionRegex:   `(?i)prowler(?:\s+version)?\s+v?(\d+\.\d+\.\d+)`,
+		},
+		CheckDependencies: func() error {
+			_, err := catalog.Embedded()
+			return err
 		},
 		Version:         schema.ProwlerVersion,
 		Options:         options,
@@ -141,5 +146,9 @@ func (e Engine) metadataCatalogue() (*catalog.Catalog, error) {
 	if e.catalogue == nil {
 		return nil, fmt.Errorf("prowler metadata catalogue is not loaded")
 	}
-	return e.catalogue()
+	loaded, err := e.catalogue()
+	if errors.Is(err, catalog.ErrNotGenerated) {
+		return nil, fmt.Errorf("%w: %w", enginescan.ErrCatalogueNotBuilt, err)
+	}
+	return loaded, err
 }

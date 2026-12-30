@@ -4,6 +4,7 @@ import "fmt"
 
 const (
 	reasonArbitraryFile  = "arbitrary host files are not accepted"
+	reasonCustomEndpoint = "custom endpoints would receive the credentials of the target"
 	reasonExternalWrite  = "external writes and integrations are not accepted"
 	reasonInteractive    = "interactive authentication is not available in recon runs"
 	reasonListingControl = "discovery controls are handled by generated catalogues"
@@ -52,13 +53,13 @@ var commonPolicies = map[string]Policy{
 	// "a recon rule muted this" and "Prowler's own configuration muted this",
 	// with no way to tell which. Check exclusion is expressed through
 	// excluded_checks instead, which does stop the check running.
-	"mutelist_file":                forbiddenPolicy(reasonArbitraryFile, true),
-	"config_file":                  forbiddenPolicy(reasonArbitraryFile, true),
-	"fixer_config":                 forbiddenPolicy(reasonRemediation, true),
-	"scan_secrets_validate":        forbiddenPolicy("secret validation can call external services", false),
-	"custom_checks_metadata_file":  forbiddenPolicy(reasonArbitraryFile, true),
-	"shodan":                       forbiddenSensitivePolicy(reasonExternalWrite),
-	"slack":                        forbiddenPolicy(reasonExternalWrite, false),
+	"mutelist_file":               forbiddenPolicy(reasonArbitraryFile, true),
+	"config_file":                 forbiddenPolicy(reasonArbitraryFile, true),
+	"fixer_config":                forbiddenPolicy(reasonRemediation, true),
+	"scan_secrets_validate":       forbiddenPolicy("secret validation can call external services", false),
+	"custom_checks_metadata_file": forbiddenPolicy(reasonArbitraryFile, true),
+	"shodan":                      forbiddenSensitivePolicy(reasonExternalWrite),
+	"slack":                       forbiddenPolicy(reasonExternalWrite, false),
 }
 
 func (c *Catalogue) ApplyPolicies() error {

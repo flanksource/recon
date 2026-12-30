@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	PinnedCommit   = "ba564af4f46fd7c4908d34798687eda36b88398c"
-	ProwlerVersion = "5.40.0"
+	PinnedCommit   = "1fe7b9bfb5836b03cb3ad7a2b9f8b00f425a5c9b"
+	ProwlerVersion = "5.55.0"
 )
 
 // JSONSchema is the Draft 2020-12/OpenAPI 3.1 schema subset emitted for Prowler

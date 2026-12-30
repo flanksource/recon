@@ -19,7 +19,8 @@ var providerPolicies = map[string]map[string]Policy{
 		"output_bucket":           forbiddenPolicy(reasonExternalWrite, false),
 		"output_bucket_no_assume": forbiddenPolicy(reasonExternalWrite, false),
 		"resource_tag":            profilePolicy(), "resource_arn": profilePolicy(),
-		"aws_retries_max_attempts": profilePolicy(), "scan_unused_services": profilePolicy(),
+		"aws_retries_max_attempts": profilePolicy(), "aws_connect_timeout": profilePolicy(),
+		"aws_read_timeout": profilePolicy(), "scan_unused_services": profilePolicy(),
 		"fixer": forbiddenPolicy(reasonRemediation, false),
 	},
 	"azure": {
@@ -27,6 +28,10 @@ var providerPolicies = map[string]map[string]Policy{
 		"managed_identity_auth": credentialSelectorPolicy(false), "browser_auth": forbiddenPolicy(reasonInteractive, false),
 		"subscription_id": contextPolicy(false), "tenant_id": contextPolicy(false),
 		"azure_region": contextPolicy(false), "resource_groups": contextPolicy(false),
+		"azure_authority_host":            forbiddenPolicy(reasonCustomEndpoint, false),
+		"azure_resource_manager_endpoint": forbiddenPolicy(reasonCustomEndpoint, false),
+		"azure_graph_endpoint":            forbiddenPolicy(reasonCustomEndpoint, false),
+		"azure_logs_endpoint":             forbiddenPolicy(reasonCustomEndpoint, false),
 	},
 	"cloudflare": {
 		"account_id": contextPolicy(false), "region": contextPolicy(false),
@@ -77,6 +82,8 @@ var providerPolicies = map[string]map[string]Policy{
 		"certificate_auth": credentialSelectorPolicy(false), "browser_auth": forbiddenPolicy(reasonInteractive, false),
 		"certificate_path": credentialSelectorPolicy(true), "tenant_id": contextPolicy(false),
 		"init_modules": forbiddenPolicy(reasonOutputContract, false), "region": contextPolicy(false),
+		"m365_authority_host": forbiddenPolicy(reasonCustomEndpoint, false),
+		"m365_graph_endpoint": forbiddenPolicy(reasonCustomEndpoint, false),
 	},
 	"mongodbatlas": {
 		"atlas_public_key": credentialSelectorPolicy(true), "atlas_private_key": credentialPolicy(),

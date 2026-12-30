@@ -1,15 +1,25 @@
 package prowler
 
 import (
+	"errors"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/engines"
+	enginescan "github.com/flanksource/recon/internal/engines/scan"
 	"github.com/flanksource/recon/internal/engines/scan/prowler/catalog"
 	"github.com/flanksource/recon/internal/engines/scan/prowler/schema"
 )
+
+// requireCatalogue skips a check of the real catalogue in a build without it.
+func requireCatalogue() {
+	GinkgoHelper()
+	if _, err := catalog.Embedded(); errors.Is(err, catalog.ErrNotGenerated) {
+		Skip(err.Error())
+	}
+}
 
 var _ = Describe("the Prowler engine", func() {
 	var engine Engine
@@ -37,6 +47,7 @@ var _ = Describe("the Prowler engine", func() {
 	})
 
 	It("does not load catalogue metadata for the spec or corpus summary", func() {
+		requireCatalogue()
 		loads := 0
 		lazy := Engine{
 			arguments: engine.arguments,
@@ -55,12 +66,22 @@ var _ = Describe("the Prowler engine", func() {
 		Expect(loads).To(Equal(1))
 	})
 
+	It("says so when the build has no catalogue", func() {
+		without := Engine{spec: engine.spec, catalogue: func() (*catalog.Catalog, error) {
+			return nil, catalog.ErrNotGenerated
+		}}
+
+		_, err := without.Templates()
+		Expect(err).To(MatchError(enginescan.ErrCatalogueNotBuilt))
+		Expect(err).To(MatchError(catalog.ErrNotGenerated))
+	})
+
 	It("adapts every generated compliance profile with GCP CIS 5.0 as the default", func() {
 		profiles := engine.Spec().BuiltInProfiles()
 		Expect(profiles).To(HaveLen(catalog.ExpectedManifest.ProfileProjectionCount))
 		Expect(engine.Spec().Defaults).To(Equal(engines.DefaultProfile{
 			Name:    "gcp-cis-5-0-gcp",
-			Comment: "CIS Google Cloud Platform Foundation Benchmark v5.0.0 5.0",
+			Comment: "CIS Google Cloud Platform Foundation Benchmark v5.0.1 5.0",
 			Config: map[string]any{
 				"provider": "gcp", "compliance": []any{"cis_5.0_gcp"},
 			},
@@ -105,6 +126,7 @@ var _ = Describe("the Prowler engine", func() {
 	})
 
 	It("selects individual checks without assuming a compliance framework", func() {
+		requireCatalogue()
 		selected, err := engine.Select(map[string]any{
 			"provider": "gcp", "checks": []any{"apikeys_key_exists"},
 		})
@@ -116,6 +138,7 @@ var _ = Describe("the Prowler engine", func() {
 	// Prowler's argparse destination. Reading the destination matched nothing,
 	// so a filtered profile previewed as though it ran the whole service.
 	It("narrows a selection by the severities the profile asked for", func() {
+		requireCatalogue()
 		service := map[string]any{"provider": "gcp", "services": []any{"apikeys"}}
 
 		all, err := engine.Select(service)

@@ -15,6 +15,7 @@ lint:
 
 release:
 	task app:build
+	task gen:prowler:catalog
 	rm -rf $(RELEASE_DIR)
 	mkdir -p $(RELEASE_DIR)
 	@set -eu; \

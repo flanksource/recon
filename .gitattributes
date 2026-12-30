@@ -1,0 +1,3 @@
+# Generated JSON lives in Git LFS. Builds need the real files, not the pointers:
+# `git lfs pull`, or `lfs: true` on actions/checkout.
+*.generated.json filter=lfs diff=lfs merge=lfs -text

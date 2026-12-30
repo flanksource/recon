@@ -18,11 +18,11 @@ import (
 )
 
 const (
-	catalogArtifactPath = "internal/engines/scan/prowler/catalog/catalog.generated.json.xz"
+	catalogArtifactPath = "internal/engines/scan/prowler/catalog/" + catalog.ArtifactPath
 	schemaArtifactRoot  = "internal/engines/scan/prowler/schema"
 )
 
-func buildArtifacts(argumentCatalog *arguments.Catalogue, checkCatalog *catalog.Catalog, catalogData []byte) (map[string][]byte, error) {
+func buildArtifacts(argumentCatalog *arguments.Catalogue, checkCatalog *catalog.Catalog) (map[string][]byte, error) {
 	if argumentCatalog == nil || checkCatalog == nil {
 		return nil, fmt.Errorf("prowler argument and check catalogues are required")
 	}
@@ -46,7 +46,7 @@ func buildArtifacts(argumentCatalog *arguments.Catalogue, checkCatalog *catalog.
 		CatalogDigest:          checkCatalog.Manifest.Digest,
 		Digests:                map[string]string{},
 	}
-	artifacts := map[string][]byte{catalogArtifactPath: append([]byte(nil), catalogData...)}
+	artifacts := map[string][]byte{}
 	artifacts[filepath.ToSlash(filepath.Join(schemaArtifactRoot, "arguments.generated.json"))] = append(normalizedArguments, '\n')
 	for _, provider := range sortedProviderArguments(argumentCatalog) {
 		document, err := projectProvider(providerProjectionOptions{

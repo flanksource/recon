@@ -54,6 +54,21 @@ tasks:
     vars:
       OCSF_VERSION: '{{.OCSF_VERSION}}'
 
+  gen:prowler:
+    desc: Regenerate the committed Prowler schemas from the pinned commit.
+    cmds:
+      - go run ./hack/gen-prowler
+
+  gen:prowler:check:
+    desc: Fail when the committed Prowler schemas have drifted from the pinned commit.
+    cmds:
+      - go run ./hack/gen-prowler -check
+
+  gen:prowler:catalog:
+    desc: Generate the Prowler check catalogue, which images and tagged releases embed.
+    cmds:
+      - go generate ./internal/engines/scan/prowler/catalog
+
   tools:check:
     desc: Verify required tools are installed; fail loudly with install commands.
     silent: true

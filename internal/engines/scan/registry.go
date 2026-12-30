@@ -7,6 +7,7 @@ package scan
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -41,7 +42,8 @@ type Engine interface {
 // and meaningless for one whose checks are compiled in. An engine that cannot
 // answer is not asked, and the UI shows no preview rather than a wrong one.
 type Catalogue interface {
-	// Templates lists everything the engine could run, unfiltered.
+	// Templates lists everything the engine could run, unfiltered. It returns
+	// ErrCatalogueNotBuilt when this build was made without the catalogue.
 	Templates() ([]api.Template, error)
 
 	// Preview reports what one configuration selects.
@@ -53,6 +55,10 @@ type Catalogue interface {
 	// not a reason to fail the listing.
 	Corpus() api.EngineTemplates
 }
+
+// ErrCatalogueNotBuilt reports an engine whose catalogue is only embedded in
+// images and tagged releases.
+var ErrCatalogueNotBuilt = errors.New("the catalogue is not in this build")
 
 // PushdownRequest is what an engine is offered before a run starts.
 type PushdownRequest struct {
