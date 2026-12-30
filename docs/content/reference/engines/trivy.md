@@ -44,6 +44,7 @@ The profile's `provider` must match the target's. A run whose profile is for `co
 |---|---|---|
 | `image-vulnerabilities` | `container-image` | Known vulnerabilities and embedded secrets, fixable and at least medium. OS and library packages. 10-minute timeout |
 | `image-full` | `container-image` | Everything at every severity: vulnerabilities fixed or not, secrets, misconfiguration in the image configuration, and full licence detection. 30-minute timeout. For investigating one image, not sweeping an estate |
+| `repository-dependencies` | `git-repository` | Known vulnerabilities in the packages a repository declares, at every severity. What the source pulls in, not what ships |
 | `repository-secrets` | `git-repository` | Committed secrets and insecure infrastructure-as-code. Deliberately not a vulnerability scan: the image built from a repository is what ships |
 | `filesystem-misconfiguration` | `filesystem` | Insecure infrastructure-as-code and committed secrets in a directory already on disk |
 

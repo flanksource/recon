@@ -58,7 +58,7 @@ var _ = Describe("the declarative schema", Ordered, Label("db"), func() {
 		Expect(tables).To(ConsistOf(
 			"checks", "connections", "discoveries", "discovery_hosts",
 			"engine_profiles", "finding_resources", "finding_states", "findings",
-			"mute_rules", "probe_results", "probes", "resources", "scan_outputs",
+			"mute_rules", "probe_results", "probes", "resource_coverage", "resources", "scan_outputs",
 			"scan_schedules", "scans", "targets", "zones",
 		))
 	})

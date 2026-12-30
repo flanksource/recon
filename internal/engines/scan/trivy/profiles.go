@@ -59,6 +59,18 @@ func builtInProfiles() (engines.DefaultProfile, []engines.DefaultProfile, error)
 			},
 		},
 		{
+			Name: "repository-dependencies",
+			Comment: "Known vulnerabilities in the packages a repository declares, at every severity.\n" +
+				"For supply-chain review of the source: it says what the manifests pull in, not\n" +
+				"what ships. The image built from the repository answers that one.",
+			Config: map[string]any{
+				"provider":  ProviderRepository,
+				"scanners":  []any{"vuln"},
+				"pkg-types": []any{"library"},
+				"timeout":   "10m",
+			},
+		},
+		{
 			Name: "filesystem-misconfiguration",
 			Comment: "Insecure infrastructure-as-code and committed secrets in a directory on\n" +
 				"this machine. The same checks as the repository profile, for a tree that is\n" +

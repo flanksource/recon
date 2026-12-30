@@ -3,6 +3,8 @@
   { "type": "section-header", "label": "Scan engines" },
   "nuclei",
   "trivy",
+  "osv-scanner",
+  "scorecard",
   "prowler",
   "inspec",
   { "type": "section-header", "label": "Discovery engines" },

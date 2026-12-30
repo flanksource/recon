@@ -163,7 +163,7 @@ var _ = Describe("the profiles trivy ships", func() {
 		}
 
 		Expect(byProvider).To(Equal(map[string]int{
-			ProviderImage: 2, ProviderRepository: 1, ProviderFilesystem: 1,
+			ProviderImage: 2, ProviderRepository: 2, ProviderFilesystem: 1,
 		}))
 	})
 

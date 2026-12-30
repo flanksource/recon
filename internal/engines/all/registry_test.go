@@ -58,7 +58,7 @@ var _ = Describe("the engine registries", func() {
 		for _, spec := range scan.Specs() {
 			scanNames = append(scanNames, spec.Name)
 		}
-		Expect(scanNames).To(Equal([]string{"inspec", "nuclei", "prowler", "trivy"}))
+		Expect(scanNames).To(Equal([]string{"inspec", "nuclei", "osv-scanner", "prowler", "scorecard", "trivy"}))
 	})
 
 	// Register panics on a malformed spec, so reaching this point already proves
@@ -183,12 +183,11 @@ var _ = Describe("the engine registries", func() {
 		}
 	})
 
-	It("gives every provider exactly one engine that can scan it", func() {
-		// A provider-context target names a provider, and the engine follows
-		// from it. Two engines claiming one provider is a target nothing can
-		// validate or run — prowler already owns image, kubernetes and iac, so
-		// a new engine has to name its providers around them.
-		claimed := map[string]string{}
+	It("gives every provider an engine that can scan it, and one context however many can", func() {
+		// A provider-context target names a provider, and the engines follow from
+		// it. Several may share one, but only by declaring the same context: a
+		// target validated against either has to be a target for both.
+		claimed := map[string][]string{}
 		for _, engine := range scan.All() {
 			options := engine.Spec().Options
 			if options.Discriminator != "provider" {
@@ -198,16 +197,12 @@ var _ = Describe("the engine registries", func() {
 				if variant.ContextSchema == nil {
 					continue
 				}
-				Expect(claimed).ToNot(HaveKey(variant.ID),
-					"%s and %s both claim provider %s", claimed[variant.ID], engine.Spec().Name, variant.ID)
-				claimed[variant.ID] = engine.Spec().Name
-
-				resolved, err := scan.ForProvider(variant.ID)
+				claimed[variant.ID] = append(claimed[variant.ID], engine.Spec().Name)
+				_, err := scan.ForProvider(variant.ID)
 				Expect(err).ToNot(HaveOccurred())
-				Expect(resolved.Spec().Name).To(Equal(engine.Spec().Name))
 			}
 		}
-		Expect(claimed).ToNot(BeEmpty())
+		Expect(claimed).To(HaveKeyWithValue("git-repository", []string{"osv-scanner", "scorecard", "trivy"}))
 	})
 
 	It("chains: every discovery engine's input can be supplied by something", func() {

@@ -25,6 +25,7 @@ type Check struct {
 	Remediation *string        `gorm:"column:remediation"`
 	Reference   pq.StringArray `gorm:"column:reference;type:text[]"`
 	Tags        pq.StringArray `gorm:"column:tags;type:text[]"`
+	Aliases     pq.StringArray `gorm:"column:aliases;type:text[]"`
 
 	FirstSeen time.Time `gorm:"column:first_seen"`
 	LastSeen  time.Time `gorm:"column:last_seen"`

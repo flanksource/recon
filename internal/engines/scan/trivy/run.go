@@ -14,6 +14,7 @@ import (
 	"github.com/flanksource/recon/internal/api"
 	"github.com/flanksource/recon/internal/engines"
 	"github.com/flanksource/recon/internal/engines/scan"
+	"github.com/flanksource/recon/internal/engines/scan/repository"
 )
 
 // runnerFlags are trivy's output contract, owned by recon rather than by a
@@ -87,8 +88,8 @@ func (e Engine) scanContext(
 		Bin:     run.Bin,
 		Args:    argv,
 		WorkDir: run.WorkDir,
-		Stdout:  logWriter{sink: sink},
-		Stderr:  logWriter{sink: sink},
+		Stdout:  scan.LogWriter{Sink: sink},
+		Stderr:  scan.LogWriter{Sink: sink},
 	}
 	sink.Log("scanning " + subject.ID)
 	result := invocation.Run(ctx)
@@ -96,7 +97,7 @@ func (e Engine) scanContext(
 	// The report is read before the exit code is judged: a run cancelled or
 	// killed part way still leaves whatever it had written, and discarding that
 	// would throw away findings that were genuinely observed.
-	found, readErr := readReport(report, subject.ID)
+	found, readErr := readReport(report, subject.ID, repositoryURL(subject))
 	if found != nil {
 		// The artifact itself, before its findings: emitted even when nothing
 		// was wrong with it, so a clean image is a row rather than an absence.
@@ -304,7 +305,7 @@ func flag(key string, value any) []string {
 		return []string{name, typed}
 	}
 
-	if list, ok := asList(value); ok {
+	if list, ok := engines.AsList(value); ok {
 		list = compact(list)
 		if len(list) == 0 {
 			return nil
@@ -322,34 +323,6 @@ func formatNumber(value float64) string {
 		return strconv.FormatInt(int64(value), 10)
 	}
 	return strconv.FormatFloat(value, 'f', -1, 64)
-}
-
-// asList accepts both JSON's []any and a Go literal's []string, because a
-// profile arrives decoded from jsonb in one case and written in Go in the other.
-func asList(value any) ([]string, bool) {
-	switch typed := value.(type) {
-	case []string:
-		return typed, true
-	case []any:
-		out := make([]string, 0, len(typed))
-		for _, item := range typed {
-			if item == nil {
-				continue
-			}
-			text, ok := item.(string)
-			if !ok {
-				return nil, false
-			}
-			out = append(out, text)
-		}
-		return out, true
-	}
-	return nil, false
-}
-
-func stringList(value any) []string {
-	list, _ := asList(value)
-	return list
 }
 
 // asNumber accepts every numeric shape a YAML or JSON decoder produces.
@@ -403,13 +376,11 @@ func (a *aggregate) snapshot() api.ScanStats {
 	return stats
 }
 
-// logWriter forwards process output to the sink as it arrives, so a scan that
-// takes minutes shows progress rather than nothing.
-type logWriter struct{ sink scan.Sink }
-
-func (w logWriter) Write(p []byte) (int, error) {
-	if text := strings.TrimRight(string(p), "\n"); text != "" {
-		w.sink.Log(text)
+// repositoryURL is the clone URL of a repository target, and empty for any other.
+func repositoryURL(subject engines.ProviderContext) string {
+	if subject.Provider != ProviderRepository {
+		return ""
 	}
-	return len(p), nil
+	url, _ := subject.Arguments[repository.Subject].(string)
+	return url
 }
