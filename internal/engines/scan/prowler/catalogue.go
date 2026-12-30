@@ -23,13 +23,17 @@ func (e Engine) Templates() ([]api.Template, error) {
 }
 
 func (e Engine) Corpus() api.EngineTemplates {
-	return api.EngineTemplates{
+	corpus := api.EngineTemplates{
 		Version:      catalog.ExpectedManifest.Version,
 		Count:        catalog.ExpectedManifest.CheckCount,
-		Path:         "embedded:prowler/catalog.generated.json.xz",
+		Path:         "embedded:prowler/" + catalog.ArtifactPath,
 		ItemLabel:    "check",
 		ProfileLabel: "compliance framework",
 	}
+	if !catalog.Generated() {
+		corpus.Count, corpus.Problem = 0, catalog.ErrNotGenerated.Error()
+	}
+	return corpus
 }
 
 func (e Engine) Preview(config map[string]any) (api.TemplatePreview, error) {

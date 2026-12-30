@@ -220,26 +220,29 @@ unpacked into `.bin/` cannot run.
 
 ### Prowler source and CLI
 
-Prowler's provider, compliance and check metadata is pinned as a shallow Git submodule at `third_party/prowler`. Initialize it after cloning recon:
+Prowler's argument schemas are generated from one pinned upstream commit and committed. The check catalogue comes from the same commit but isn't committed: images and tagged releases generate it, after checking it against the digest in the committed schema manifest. Other builds run Prowler scans without it, but can't list or preview checks, and `reconctl doctor` says so. To add it to a local build:
 
 ```bash
-git submodule update --init --depth 1 third_party/prowler
+task gen:prowler:catalog
+task build
 ```
 
-The matching CLI is Prowler 5.40.0 built from the same upstream commit. Install it as a PATH-managed application with a Python 3.10–3.13 interpreter:
+The generated JSON is in Git LFS, so a checkout needs `git lfs install` once, or `git lfs pull` if it already has pointers.
+
+The matching CLI is Prowler 5.55.0 built from the same upstream commit. Install it as a PATH-managed application with a Python 3.10–3.13 interpreter:
 
 ```bash
-pipx install "git+https://github.com/prowler-cloud/prowler.git@ba564af4f46fd7c4908d34798687eda36b88398c"
+pipx install "git+https://github.com/prowler-cloud/prowler.git@1fe7b9bfb5836b03cb3ad7a2b9f8b00f425a5c9b"
 prowler --version
 ```
 
 If Prowler is already installed, replace it with the pinned build:
 
 ```bash
-pipx install --force "git+https://github.com/prowler-cloud/prowler.git@ba564af4f46fd7c4908d34798687eda36b88398c"
+pipx install --force "git+https://github.com/prowler-cloud/prowler.git@1fe7b9bfb5836b03cb3ad7a2b9f8b00f425a5c9b"
 ```
 
-When updating Prowler, move the submodule gitlink and PATH install specification to the same reviewed commit, then regenerate and verify the derived catalogue. The upstream version, gitlink and generated catalogue must stay in sync.
+When updating Prowler, move `PinnedCommit` and `ProwlerVersion` in the `catalog` and `schema` packages and the install commands to the same reviewed commit, then run `task gen:prowler`.
 
 ## Target classes
 

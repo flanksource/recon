@@ -2,12 +2,14 @@ package entities
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/flanksource/clicky"
 	"github.com/flanksource/commons/collections"
+	"github.com/flanksource/commons/logger"
 
 	"github.com/flanksource/recon/internal/api"
 	enginescan "github.com/flanksource/recon/internal/engines/scan"
@@ -59,6 +61,10 @@ func (r *Registry) listTemplates(ctx context.Context, opts TemplateOpts) ([]api.
 	var templates []api.Template
 	for name, catalogue := range catalogues {
 		selected, err := r.templatesFor(ctx, name, catalogue, opts)
+		if errors.Is(err, enginescan.ErrCatalogueNotBuilt) && len(opts.Engine) == 0 && opts.Profile == "" {
+			logger.Warnf("templates leave out %s: %v", name, err)
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

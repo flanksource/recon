@@ -9,7 +9,9 @@ import (
 
 	"github.com/flanksource/recon/internal/api"
 	_ "github.com/flanksource/recon/internal/engines/all"
+	enginescan "github.com/flanksource/recon/internal/engines/scan"
 	"github.com/flanksource/recon/internal/engines/scan/nuclei"
+	"github.com/flanksource/recon/internal/engines/scan/prowler/catalog"
 )
 
 // The template catalogue is read from the installed templates, not from the
@@ -44,6 +46,15 @@ var _ = Describe("the template catalogue", Label("templates"), func() {
 			protocols[template.Type] = true
 		}
 		Expect(len(protocols)).To(BeNumerically(">", 3))
+	})
+
+	It("leaves out an engine whose catalogue is not in this build, unless it was asked for", func() {
+		if catalog.Generated() {
+			Skip("this build has the Prowler catalogue")
+		}
+		Expect(list(TemplateOpts{Limit: 1})).To(HaveLen(1))
+		_, err := registry.listTemplates(context.Background(), TemplateOpts{Engine: []string{"prowler"}})
+		Expect(err).To(MatchError(enginescan.ErrCatalogueNotBuilt))
 	})
 
 	It("lists templates without a database", func() {
