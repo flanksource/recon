@@ -347,6 +347,13 @@ var _ = Describe("ASN normalization", func() {
 	It("falls back when the prefix is all there was, because the remainder is falsy", func() {
 		Expect(asn(map[string]any{"as_number": "AS", "number": 64512.0}).Number).To(Equal(ptr(64512)))
 	})
+
+	It("drops a number that does not fit in an int", func() {
+		for _, value := range []string{"1e300", "-1e300", "0xffffffffffffffff", "9223372036854775808"} {
+			Expect(asn(map[string]any{"as_number": "AS" + value, "as_name": "Huge"})).To(Equal(&api.ASN{Name: "Huge"}), value)
+			Expect(asn(map[string]any{"number": value, "as_name": "Huge"})).To(Equal(&api.ASN{Name: "Huge"}), value)
+		}
+	})
 })
 
 var _ = Describe("fingerprint_hash", func() {
