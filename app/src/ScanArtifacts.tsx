@@ -36,6 +36,14 @@ const PATTERNS: { match: RegExp; describe: (name: string) => string }[] = [
     match: /^trivy-(.+)\.json$/,
     describe: () => "Full Trivy report for one target, everything it inventoried included",
   },
+  {
+    match: /^osv-scanner-(.+)\.json$/,
+    describe: () => "Full OSV-Scanner report for one repository",
+  },
+  {
+    match: /^scorecard-(.+)\.json$/,
+    describe: () => "Full Scorecard report for one repository, every check and its score included",
+  },
 ];
 
 function describe(name: string): string | undefined {

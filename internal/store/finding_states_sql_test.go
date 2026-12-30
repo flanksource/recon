@@ -28,6 +28,7 @@ var _ = Describe("the statements that reconcile a run into the ledger", func() {
 	arguments := map[string]any{
 		"scan":      "01JSCAN",
 		"engine":    "prowler",
+		"profile":   "cis",
 		"at":        time.Date(2026, 8, 22, 9, 0, 0, 0, time.UTC),
 		"status":    "resolved",
 		"reason":    "passed",
@@ -67,6 +68,7 @@ var _ = Describe("the statements that reconcile a run into the ledger", func() {
 		"read catalogue":     catalogueSQL,
 		"mute states":        muteStatesSQL,
 		"reopen muted":       reopenMutedBySQL,
+		"record coverage":    recordCoverageSQL,
 	}
 
 	for name, statement := range statements {

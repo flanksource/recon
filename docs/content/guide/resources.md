@@ -46,10 +46,22 @@ reconctl finding-state list --status open
 
 Only `passed` is a fact. `resource-absent` and `not-reported` are inferences from a covering run's silence, and a run may only draw them when it **finished** and its engine **reports passes**:
 
-- **Prowler and InSpec** report passes, so their findings resolve.
-- **nuclei and Trivy** do not — a template that matched nothing did not pass — so their findings stay open with an ageing **last seen** rather than quietly resolving.
+- **Prowler, InSpec and Scorecard** report passes, so their findings resolve.
+- **nuclei, Trivy and OSV-Scanner** do not — a template that matched nothing did not pass — so their findings stay open with an ageing **last seen** rather than quietly resolving.
 
 A cancelled or failed run resolves nothing from silence, but the passes it did record still count: cutting a run short truncates what it said; it does not falsify it.
+
+### One vulnerability, several engines
+
+Finding states keep engines apart, so a CVE that trivy and osv-scanner both report is two states. `vulnerability` merges them:
+
+```bash
+reconctl vulnerability list --target acme-api
+```
+
+States on one resource are the same vulnerability when they share any id: a CVE, GHSA or OSV id, directly or through another engine that knows both. The merged row has the worst severity, the earliest first seen, every engine and package, and an id that does not change when another engine starts reporting it.
+
+It is **open** while the latest finished run of any engine that found it still reports it. trivy and osv-scanner report no passes, so their own states never resolve; here a later run of the same profile that no longer reports the advisory counts as an answer. A mute on any of the states mutes the vulnerability.
 
 ## Mission Control identity
 

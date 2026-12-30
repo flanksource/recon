@@ -94,6 +94,7 @@ func (r *Registry) Register() {
 	r.registerFinding()
 	r.registerFindingGroup()
 	r.registerFindingState()
+	r.registerVulnerability()
 	r.registerResource()
 	r.registerDiscover()
 	r.registerProbe()
@@ -246,6 +247,30 @@ func (r *Registry) registerFindingState() {
 		ListPagedWithContext(pagedFindingStates(bind(r, (*store.Store).ListFindingStatesPaged))).
 		Filters(r.findingStateFilters()...).
 		Register()
+}
+
+func (r *Registry) registerVulnerability() {
+	clicky.NewEntity[api.Vulnerability, store.FindingStateOpts, api.Vulnerability]("vulnerability").
+		Aliases("vulnerabilities").
+		ToolGroup("scanning").
+		ListPagedWithContext(pagedVulnerabilities(bind(r, (*store.Store).ListVulnerabilitiesPaged))).
+		Filters(r.findingStateFilters()...).
+		Register()
+}
+
+func pagedVulnerabilities(
+	list func(context.Context, store.FindingStateOpts) (api.VulnerabilityPage, error),
+) func(context.Context, store.FindingStateOpts) (entity.PagedResult[api.Vulnerability], error) {
+	return func(ctx context.Context, opts store.FindingStateOpts) (entity.PagedResult[api.Vulnerability], error) {
+		if len(opts.Status) == 0 {
+			opts.Status = []string{api.StatusOpen}
+		}
+		page, err := list(ctx, opts)
+		if err != nil {
+			return entity.PagedResult[api.Vulnerability]{}, err
+		}
+		return entity.NewPagedResult(page.Data, page.Page.Limit, page.Page.Offset, page.Page.Total), nil
+	}
 }
 
 func pagedFindingGroups(

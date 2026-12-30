@@ -477,7 +477,7 @@ var _ = Describe("the HTTP surface", Ordered, Label("db"), func() {
 	Describe("engines", func() {
 		It("serves the registry, including the option catalog the form needs", func() {
 			engines := getJSON[[]api.EngineSpec](suite.URL + "/api/v1/engine")
-			Expect(engines).To(HaveLen(10))
+			Expect(engines).To(HaveLen(12))
 
 			var nuclei, prowler, trivy api.EngineSpec
 			for _, engine := range engines {

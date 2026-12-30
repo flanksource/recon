@@ -22,6 +22,8 @@ Each engine describes its own options, grouped into sections, and those descript
 |---|---|---|---|:---:|---|
 | [nuclei](./nuclei) | Endpoints found by discovery | Linked into `reconctl`; needs the template corpus | `safe` | no | Intrusive when DAST is on |
 | [trivy](./trivy) | Provider contexts: images, repositories, directories | `engine install` (GitHub release) or `PATH` | `image-vulnerabilities` | no | Always safe |
+| [osv-scanner](./osv-scanner) | Provider contexts: git repositories | `engine install` (GitHub release) or `PATH`; needs `git` | `repository-dependencies` | no | Always safe |
+| [scorecard](./scorecard) | Provider contexts: git repositories | `engine install` (GitHub release) or `PATH`; needs a GitHub token | `all-checks` | yes | Always safe |
 | [prowler](./prowler) | Provider contexts for 23 providers | `pipx` from a pinned commit; `PATH` only | `gcp-cis-5-0-gcp` | yes | Always safe |
 | [inspec](./inspec) | GCP projects listed on `gcp` provider contexts | `engine install` (system-wide, sudo) or `PATH` | `gcp-cis` | yes | Always safe |
 

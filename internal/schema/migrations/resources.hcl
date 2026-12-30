@@ -282,3 +282,48 @@ table "resources" {
     columns = [column.external_ids]
   }
 }
+
+// The last completed run of each profile that examined a resource.
+//
+// finding_states records what a run said; this records that it looked. An engine
+// that reports no passes leaves a fixed vulnerability open with an ageing
+// last_seen, and only knowing that a later run covered the same ground tells that
+// apart from one nobody re-checked.
+//
+// Keyed by profile as well as engine, because the profile decides what a run looks
+// for: a secrets-only run covers a repository and says nothing about its CVEs.
+table "resource_coverage" {
+  schema = schema.public
+
+  column "resource_id" {
+    null = false
+    type = uuid
+  }
+  column "engine" {
+    null = false
+    type = text
+  }
+  column "profile" {
+    null = false
+    type = text
+  }
+  column "last_scan_id" {
+    null    = false
+    type    = uuid
+    comment = "no foreign key: pruning a run must not forget that it looked"
+  }
+  column "last_seen" {
+    null = false
+    type = timestamptz
+  }
+
+  primary_key {
+    columns = [column.resource_id, column.engine, column.profile]
+  }
+  foreign_key "resource_coverage_resource_id_fkey" {
+    columns     = [column.resource_id]
+    ref_columns = [table.resources.column.id]
+    on_update   = NO_ACTION
+    on_delete   = CASCADE
+  }
+}

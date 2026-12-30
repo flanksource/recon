@@ -4,16 +4,16 @@ import (
 	"fmt"
 
 	"github.com/flanksource/recon/internal/engines"
+	"github.com/flanksource/recon/internal/engines/scan/repository"
 )
 
 // Provider ids. They name what is scanned rather than the trivy subcommand,
 // because a provider id is the vocabulary an operator picks from when adding a
-// target and it has to be unique across every scan engine — prowler already
-// owns "image" and "kubernetes", and two engines claiming one provider is a
-// target nothing can resolve an engine for.
+// target. Prowler already owns "image" and "kubernetes"; engines may share one only
+// by declaring the same context for it, as the git-repository ones do.
 const (
 	ProviderImage      = "container-image"
-	ProviderRepository = "git-repository"
+	ProviderRepository = repository.Provider
 	ProviderFilesystem = "filesystem"
 )
 
@@ -84,26 +84,12 @@ var providers = []provider{
 	},
 	{
 		ID:      ProviderRepository,
-		Title:   "Git repository",
+		Title:   repository.Title,
 		Command: "repository",
-		Subject: "repository",
+		Subject: repository.Subject,
 		Description: "Vulnerabilities, secrets and misconfiguration in a git repository, " +
 			"cloned from its URL.",
-		Context: engines.Sections{{
-			ID:          "repository-scope",
-			Title:       "Repository",
-			Description: "The repository this target names, and which revision of it is read.",
-			SourceURL:   "https://trivy.dev/latest/docs/target/repository/",
-			Properties: []engines.Field{
-				engines.Str("repository", "Repository",
-					"The repository to scan, as a clone URL."),
-				engines.Str("branch", "Branch",
-					"Scan this branch. Its head moves, so a re-run is not comparable to this one."),
-				engines.Str("commit", "Commit",
-					"Scan this commit. The only reference that makes a run reproducible."),
-				engines.Str("tag", "Tag", "Scan this tag."),
-			},
-		}},
+		Context: repository.ContextSections(),
 	},
 	{
 		ID:      ProviderFilesystem,
@@ -251,27 +237,27 @@ func optionCatalog() (engines.OptionCatalog, error) {
 		sections = append(sections, shared...)
 
 		profile := engines.SchemaFromSections(sections)
-		if err := addDiscriminator(profile, entry); err != nil {
+		if err := engines.AddProvider(profile, entry.ID, entry.Description); err != nil {
 			return engines.OptionCatalog{}, err
 		}
-		if err := requireList(profile, "scanners"); err != nil {
+		if err := engines.RequireList(profile, "scanners"); err != nil {
 			return engines.OptionCatalog{}, err
 		}
-		if err := denullifyItems(profile); err != nil {
+		if err := engines.DenullifyItems(profile); err != nil {
 			return engines.OptionCatalog{}, err
 		}
 		profile["title"] = entry.Title + " trivy options"
 
 		context := engines.SchemaFromSections(entry.Context)
 		context["title"] = entry.Title + " scope"
-		if err := requireText(context, entry.Subject); err != nil {
+		if err := engines.RequireText(context, entry.Subject); err != nil {
 			return engines.OptionCatalog{}, err
 		}
-		if err := denullifyItems(context); err != nil {
+		if err := engines.DenullifyItems(context); err != nil {
 			return engines.OptionCatalog{}, err
 		}
 		if entry.ID == ProviderFilesystem {
-			if err := absolutePath(context, entry.Subject); err != nil {
+			if err := engines.RequireAbsolutePath(context, entry.Subject); err != nil {
 				return engines.OptionCatalog{}, err
 			}
 		}
@@ -281,130 +267,4 @@ func optionCatalog() (engines.OptionCatalog, error) {
 		})
 	}
 	return engines.OptionCatalog{Discriminator: "provider", Variants: variants}, nil
-}
-
-// addDiscriminator writes the provider field the catalog selects a variant by.
-//
-// Built here rather than declared as a Field because it is not an option: it is
-// pinned to one value, read-only, and required, none of which the form
-// vocabulary expresses.
-func addDiscriminator(schema engines.JSONSchema, entry provider) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy provider %s: schema has no properties", entry.ID)
-	}
-	properties["provider"] = engines.JSONSchema{
-		"type": "string", "title": "Provider", "description": entry.Description,
-		"const": entry.ID, "readOnly": true, "x-section": "provider",
-	}
-
-	order, ok := schema["x-order"].([]string)
-	if !ok {
-		return fmt.Errorf("trivy provider %s: schema has no field order", entry.ID)
-	}
-	schema["x-order"] = append([]string{"provider"}, order...)
-
-	layout, ok := schema["x-sections"].([]engines.OptionSection)
-	if !ok {
-		return fmt.Errorf("trivy provider %s: schema has no sections", entry.ID)
-	}
-	schema["x-sections"] = append([]engines.OptionSection{{
-		ID: "provider", Title: "Provider", Description: entry.Description,
-	}}, layout...)
-
-	return require(schema, "provider")
-}
-
-// denullifyItems removes the null option from every list's element type.
-//
-// The form vocabulary makes each option nullable so a field can be cleared, and
-// for a scalar that is right. For an element of a list it is not: there is no
-// unset element, and leaving it in puts "<nil>" in the list of scanners a
-// rejection message says are allowed.
-func denullifyItems(schema engines.JSONSchema) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no properties")
-	}
-	for key, value := range properties {
-		property, ok := value.(engines.JSONSchema)
-		if !ok {
-			return fmt.Errorf("trivy option %q is not a schema", key)
-		}
-		items, ok := property["items"].(engines.JSONSchema)
-		if !ok {
-			continue
-		}
-		if types, ok := items["type"].([]string); ok && len(types) > 0 {
-			items["type"] = types[0]
-		}
-		if values, ok := items["enum"].([]any); ok && len(values) > 0 && values[len(values)-1] == nil {
-			items["enum"] = values[:len(values)-1]
-		}
-	}
-	return nil
-}
-
-// require marks a declared property mandatory.
-func require(schema engines.JSONSchema, key string) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no properties")
-	}
-	if _, declared := properties[key]; !declared {
-		return fmt.Errorf("trivy schema cannot require undeclared option %q", key)
-	}
-	existing, _ := schema["required"].([]string)
-	schema["required"] = append(existing, key)
-	return nil
-}
-
-// requireText makes a field mandatory and refuses the empty and null values the
-// form vocabulary otherwise permits. A required key set to null passes `required`
-// and then names nothing, which is exactly the target that would be scanned as ""
-// — so the constraint has to say non-empty string, not merely present.
-func requireText(schema engines.JSONSchema, key string) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no properties")
-	}
-	property, ok := properties[key].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no option %q", key)
-	}
-	property["type"] = "string"
-	property["minLength"] = 1
-	return require(schema, key)
-}
-
-// requireList makes a list field mandatory and non-empty, for the same reason
-// requireText refuses "": a required list set to null or [] is a scan that
-// declares it looked for nothing.
-func requireList(schema engines.JSONSchema, key string) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no properties")
-	}
-	property, ok := properties[key].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no option %q", key)
-	}
-	property["type"] = "array"
-	property["minItems"] = 1
-	return require(schema, key)
-}
-
-// absolutePath constrains a path field to one that resolves the same wherever
-// it is read from.
-func absolutePath(schema engines.JSONSchema, key string) error {
-	properties, ok := schema["properties"].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no properties")
-	}
-	property, ok := properties[key].(engines.JSONSchema)
-	if !ok {
-		return fmt.Errorf("trivy schema has no option %q", key)
-	}
-	property["pattern"] = `^/`
-	return nil
 }
