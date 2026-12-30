@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { createViteConfig } from "../vite.config";
@@ -54,7 +55,7 @@ describe("createViteConfig", () => {
         "@floating-ui/react",
       ],
       fsAllow: [
-        expect.stringMatching(/\/recon\/app$/),
+        resolve(import.meta.dirname, ".."),
         expect.stringMatching(/\/flanksource\/clicky-ui\/packages\/ui$/),
       ],
       optimizeDeps: {

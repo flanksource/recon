@@ -121,7 +121,7 @@ describe("adding a provider credential", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
 
     fireEvent.change(
-      await screen.findByRole("textbox", { name: "Static value" }),
+      await screen.findByRole("textbox", { name: "API token" }),
       { target: { value: "cloudflare-token" } },
     );
     fireEvent.click(screen.getByRole("checkbox", { name: /cloudflare/ }));

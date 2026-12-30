@@ -11,7 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@flanksource/clicky-ui": "^0.3.78",
+    "@flanksource/clicky-ui": "^0.3.137",
     "@flanksource/icons": "^1.0.66",
     "@rspress/core": "^2.1.5",
     "@tailwindcss/postcss": "^4.3.5",
