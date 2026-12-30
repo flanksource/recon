@@ -35,7 +35,7 @@ Open `http://localhost:8280`. For a private registry, set `imagePullSecrets` to 
 
 ## Sign-in
 
-**Without Clerk settings, recon has no sign-in: anyone who reaches the Service can start scans and read findings.** Set all three before you expose it outside the cluster:
+**Without Clerk settings, recon has no sign-in: anyone who reaches the Service can start scans and read findings.** Either set `service.enabled=false`, which leaves `kubectl port-forward deploy/recon 8280` as the only way in, or set up Clerk:
 
 ```sh
 kubectl --namespace recon create secret generic recon-env \
@@ -81,6 +81,7 @@ The interface resolves secret references against the release namespace, which re
 
 | Value | Purpose |
 |---|---|
+| `service.enabled` | `false` creates no Service and listens on the pod's loopback only (default `true`) |
 | `service.port` | Listen and Service port (default `8280`) |
 | `extraArgs` | Extra `reconctl serve` flags, for example `["--scan-concurrency=2"]` |
 | `env` | Extra container environment variables |

@@ -37,7 +37,7 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           args:
             - serve
-            - --host=0.0.0.0
+            - --host={{ if .Values.service.enabled }}0.0.0.0{{ else }}127.0.0.1{{ end }}
             - --port={{ .Values.service.port }}
             - --bin-dir=/opt/recon/bin
             - --data-dir=/data/postgres
@@ -81,20 +81,14 @@ spec:
           # Startup covers the embedded Postgres coming up, migrations and
           # profile seeding before the listener opens.
           startupProbe:
-            httpGet:
-              path: /health
-              port: http
+            {{- include "recon.healthCheck" . | nindent 12 }}
             periodSeconds: 5
             failureThreshold: 60
           readinessProbe:
-            httpGet:
-              path: /health
-              port: http
+            {{- include "recon.healthCheck" . | nindent 12 }}
             periodSeconds: 10
           livenessProbe:
-            httpGet:
-              path: /health
-              port: http
+            {{- include "recon.healthCheck" . | nindent 12 }}
             periodSeconds: 20
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
