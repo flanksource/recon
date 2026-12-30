@@ -177,7 +177,7 @@ for (const host of hosts) {
 }
 for (const zone of inventory.zones) {
   // Any surviving FQDN in a real zone, e.g. "<anything>.flanksource.com".
-  const fqdn = new RegExp(`[a-z0-9-]+\\.${zone.replace(/\./g, "\\.")}`, "i");
+  const fqdn = new RegExp(`[a-z0-9-]+\\.${zone.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`, "i");
   const hit = fqdn.exec(written);
   if (hit) leaks.push(`fqdn ${hit[0]} (zone ${zone})`);
 }

@@ -202,15 +202,15 @@ func normalizeASN(asn map[string]any) *api.ASN {
 func asnNumber(asn map[string]any) *int {
 	if raw, ok := jsString(asn["as_number"]); ok {
 		if stripped := stripASPrefix(raw); stripped != "" {
-			if n, ok := jsNumber(stripped); ok {
-				return intPtr(int(n))
+			if n, ok := jsTruncated(stripped); ok {
+				return intPtr(n)
 			}
 			return nil
 		}
 	}
 	if raw, ok := asn["number"]; ok {
-		if n, ok := jsNumber(raw); ok {
-			return intPtr(int(n))
+		if n, ok := jsTruncated(raw); ok {
+			return intPtr(n)
 		}
 	}
 	return nil
@@ -450,15 +450,12 @@ func truncated(record map[string]any, key string) int {
 	if !ok {
 		return 0
 	}
-	number, ok := jsNumber(raw)
-	if !ok {
-		return 0
-	}
-	return int(math.Trunc(number))
+	number, _ := jsTruncated(raw)
+	return number
 }
 
 // jsInteger mirrors `integer()` from discovery-profile.ts: Number() coercion
-// followed by Number.isInteger, with no range guard.
+// followed by Number.isInteger. Its only range guard is what fits in an int.
 func jsInteger(record map[string]any, key string) (int, bool) {
 	raw, ok := record[key]
 	if !ok {
@@ -466,6 +463,18 @@ func jsInteger(record map[string]any, key string) (int, bool) {
 	}
 	number, ok := jsNumber(raw)
 	if !ok || number != math.Trunc(number) {
+		return 0, false
+	}
+	return jsTruncated(number)
+}
+
+// jsTruncated coerces like jsNumber and truncates toward zero. Go leaves the
+// conversion of an out-of-range float implementation-defined, so a number that
+// does not fit in an int is rejected. MaxInt rounds up to 2^63 as a float64,
+// hence the exclusive upper bound.
+func jsTruncated(value any) (int, bool) {
+	number, ok := jsNumber(value)
+	if !ok || number < math.MinInt || number >= math.MaxInt {
 		return 0, false
 	}
 	return int(number), true
