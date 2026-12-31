@@ -24,9 +24,11 @@ var target = repository.Target{ID: "acme-kopper", URL: "https://github.com/acme/
 // to two packages and to the fields recon reads.
 func fixture() *parsed {
 	GinkgoHelper()
-	report, err := readReport(filepath.Join("testdata", "repository-report.json"), "/checkout", target)
+	report, err := loadReport(filepath.Join("testdata", "repository-report.json"))
 	Expect(err).ToNot(HaveOccurred())
-	return report
+	found, err := report.parse("/checkout", target, newLookups("", 0))
+	Expect(err).ToNot(HaveOccurred())
+	return found
 }
 
 func write(body string) string {
@@ -70,17 +72,17 @@ var _ = Describe("reading an osv-scanner report", func() {
 	})
 
 	It("tells a clean report from one it cannot read", func() {
-		clean, err := readReport(write(`{"results": []}`), "/checkout", target)
+		clean, err := loadReport(write(`{"results": []}`))
 		Expect(err).ToNot(HaveOccurred())
-		Expect(clean.findings).To(BeEmpty())
+		Expect(*clean.Results).To(BeEmpty())
 
-		_, err = readReport(write(`{"findings": []}`), "/checkout", target)
+		_, err = loadReport(write(`{"findings": []}`))
 		Expect(err).To(MatchError(ContainSubstring("has no results")))
 	})
 
 	DescribeTable("rates an advisory no database rated from its CVSS score",
 		func(score string, expected api.Severity) {
-			Expect(group{MaxSeverity: score}.severity([]vulnerability{{}})).To(Equal(expected))
+			Expect(group{MaxSeverity: score}.rating([]vulnerability{{}}).severity).To(Equal(expected))
 		},
 		Entry("critical", "9.0", api.SeverityCritical),
 		Entry("high", "7.0", api.SeverityHigh),

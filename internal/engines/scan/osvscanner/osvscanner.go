@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/flanksource/deps/pkg/types"
 
@@ -34,7 +35,11 @@ const Version = ">=2.0.0"
 const foundVulnerabilities = 1
 
 // Engine runs osv-scanner against one repository at a time.
-type Engine struct{ spec engines.Spec }
+type Engine struct {
+	spec engines.Spec
+	// advisoryAPI is where severities the report lacks are looked up.
+	advisoryAPI string
+}
 
 var _ scan.Engine = Engine{}
 
@@ -66,7 +71,7 @@ func newEngine() (Engine, error) {
 	if err != nil {
 		return Engine{}, err
 	}
-	engine := Engine{spec: engines.Spec{
+	engine := Engine{advisoryAPI: advisoryAPI, spec: engines.Spec{
 		Name:        EngineName,
 		Subject:     engines.SubjectProviderContexts,
 		Binary:      EngineName,
@@ -80,7 +85,7 @@ func newEngine() (Engine, error) {
 			Name: "repository-dependencies",
 			Comment: "Every dependency a repository's lockfiles and manifests pin, checked against\n" +
 				"the OSV database. Read-only: the repository is cloned and analysed locally, and\n" +
-				"package names and versions are sent to osv.dev.",
+				"package names, versions and advisory ids are sent to osv.dev.",
 			Config: map[string]any{"provider": repository.Provider},
 		},
 	}}
@@ -130,11 +135,12 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 
 	encoder := json.NewEncoder(file)
 	stats := api.ScanStats{}
+	looked := newLookups(e.advisoryAPI, time.Second)
 	for index, target := range targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		report, err := e.scanTarget(ctx, run, target, sink)
+		report, err := scanTarget(ctx, run, target, looked, sink)
 		if err != nil {
 			return fmt.Errorf("osv-scanner against %s: %w", target.ID, err)
 		}
@@ -160,7 +166,9 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 	return nil
 }
 
-func (e Engine) scanTarget(ctx context.Context, run engines.Run, target repository.Target, sink scan.Sink) (_ *parsed, err error) {
+func scanTarget(
+	ctx context.Context, run engines.Run, target repository.Target, looked *lookups, sink scan.Sink,
+) (_ *parsed, err error) {
 	checkout := checkoutDir(run, target)
 	// The clone is scratch. Left in the run's directory it would be retained as an
 	// artifact, and it is a copy of someone's source.
@@ -182,7 +190,23 @@ func (e Engine) scanTarget(ctx context.Context, run engines.Run, target reposito
 	if result.ExitCode != 0 && result.ExitCode != foundVulnerabilities {
 		return nil, errors.Join(fmt.Errorf("exited %d", result.ExitCode), result.Err)
 	}
-	return readReport(report, checkout, target)
+	return readReport(ctx, reportFile{path: report, checkout: checkout, target: target}, looked, sink)
+}
+
+type reportFile struct {
+	path, checkout string
+	target         repository.Target
+}
+
+func readReport(ctx context.Context, file reportFile, looked *lookups, sink scan.Sink) (*parsed, error) {
+	report, err := loadReport(file.path)
+	if err != nil {
+		return nil, err
+	}
+	if err := looked.resolve(ctx, report.unrated(), sink.Log); err != nil {
+		return nil, err
+	}
+	return report.parse(file.checkout, file.target, looked)
 }
 
 func checkoutDir(run engines.Run, target repository.Target) string {

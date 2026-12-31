@@ -54,6 +54,11 @@ var _ = Describe("reading a scorecard report", func() {
 		}
 	})
 
+	It("refuses a date it cannot read", func() {
+		_, err := readReport(write(`{"date": "yesterday", "checks": [{"name": "License", "score": 1}]}`), target)
+		Expect(err).To(MatchError(ContainSubstring("neither a timestamp nor a day")))
+	})
+
 	It("fails when no check could be evaluated, rather than reporting a clean repository", func() {
 		_, err := readReport(write(`{"checks": [{"name": "License", "score": -1}]}`), target)
 		Expect(err).To(MatchError(ContainSubstring("evaluated no check")))
@@ -80,6 +85,12 @@ var _ = Describe("building a scorecard command line", func() {
 		Expect(err).To(MatchError(ContainSubstring("names a branch")))
 	})
 
+	It("needs its binary unless the result is published", func() {
+		Expect(Engine{}.NeedsBinary(map[string]any{})).To(BeTrue())
+		Expect(Engine{}.NeedsBinary(map[string]any{"source": sourceLocal})).To(BeTrue())
+		Expect(Engine{}.NeedsBinary(map[string]any{"source": sourcePublished})).To(BeFalse())
+	})
+
 	It("needs a token", func() {
 		set := func(name string) func(string) (string, bool) {
 			return func(key string) (string, bool) { return map[string]string{name: "x"}[key], key == name }
@@ -88,9 +99,11 @@ var _ = Describe("building a scorecard command line", func() {
 		Expect(authenticated(set("HOME"))).To(BeFalse())
 	})
 
-	It("accepts its own default profile", func() {
+	It("offers a published profile beside its default, and no other source", func() {
 		engine, err := newEngine()
 		Expect(err).ToNot(HaveOccurred())
-		Expect(engine.Spec().ValidateConfig(engine.Spec().Defaults.Config)).To(Succeed())
+		Expect(engine.Spec().Profiles[0].Name).To(Equal("published-score"))
+		Expect(engine.Spec().ValidateConfig(engine.Spec().Profiles[0].Config)).To(Succeed())
+		Expect(engine.Spec().ValidateConfig(map[string]any{"provider": repository.Provider, "source": "cached"})).ToNot(Succeed())
 	})
 })

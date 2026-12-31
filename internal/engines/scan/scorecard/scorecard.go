@@ -13,7 +13,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/flanksource/deps/pkg/types"
 
@@ -29,15 +31,28 @@ const EngineName = "scorecard"
 // Version is the constraint deps resolves.
 const Version = ">=5.0.0"
 
+// Where a score comes from. Published is chosen, never fallen back to: it can be
+// days old and leaves checks out.
+const (
+	sourceLocal     = "local"
+	sourcePublished = "published"
+)
+
 // credentials are the variables scorecard itself reads a GitHub identity from.
 var credentials = []string{
 	"GITHUB_AUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "GH_AUTH_TOKEN", "GITHUB_APP_KEY_PATH",
 }
 
 // Engine runs scorecard against one repository at a time.
-type Engine struct{ spec engines.Spec }
+type Engine struct {
+	spec      engines.Spec
+	published published
+}
 
-var _ scan.Engine = Engine{}
+var (
+	_ scan.Engine         = Engine{}
+	_ scan.BinaryOptional = Engine{}
+)
 
 func init() {
 	engine, err := newEngine()
@@ -53,16 +68,22 @@ func newEngine() (Engine, error) {
 		repository.Title+" scorecard options", engines.Sections{{
 			ID:          "scan",
 			Title:       "Scan",
-			Description: "Which checks run.",
+			Description: "Where the scores come from, and which checks run.",
 			SourceURL:   "https://github.com/ossf/scorecard/blob/main/docs/checks.md",
-			Properties: []engines.Field{engines.EnumList("checks", "Checks",
-				"Run only these checks. Empty runs every one, which is what an aggregate score needs.",
-				checkNames()...)},
+			Properties: []engines.Field{
+				engines.Enum("source", "Source",
+					"local, the default, runs Scorecard and needs a GitHub token. published reads the result OpenSSF "+
+						"already computed for a public repository, which needs none and may be days old.",
+					sourceLocal, sourcePublished),
+				engines.EnumList("checks", "Checks",
+					"Run only these checks. Empty runs every one except Webhooks, which is experimental and has to be named.",
+					checkNames()...),
+			},
 		}})
 	if err != nil {
 		return Engine{}, err
 	}
-	engine := Engine{spec: engines.Spec{
+	engine := Engine{published: published{base: publishedAPI, retryDelay: time.Second}, spec: engines.Spec{
 		Name:        EngineName,
 		Subject:     engines.SubjectProviderContexts,
 		Binary:      EngineName,
@@ -78,6 +99,12 @@ func newEngine() (Engine, error) {
 				"through the GitHub API, using the token in GITHUB_AUTH_TOKEN.",
 			Config: map[string]any{"provider": repository.Provider},
 		},
+		Profiles: []engines.DefaultProfile{{
+			Name: "published-score",
+			Comment: "The score OpenSSF already published for a public GitHub repository. Needs no\n" +
+				"token. It can be days old, and leaves out the checks OpenSSF does not run.",
+			Config: map[string]any{"provider": repository.Provider, "source": sourcePublished},
+		}},
 	}}
 	if err := engine.spec.Validate(); err != nil {
 		return Engine{}, err
@@ -86,6 +113,9 @@ func newEngine() (Engine, error) {
 }
 
 func (e Engine) Spec() engines.Spec { return e.spec }
+
+// NeedsBinary is false for a published result, which is read rather than computed.
+func (Engine) NeedsBinary(config map[string]any) bool { return config["source"] != sourcePublished }
 
 // Risk is always safe: everything is read through the forge's API.
 func (Engine) Risk(map[string]any) engines.Risk { return engines.Safe() }
@@ -119,7 +149,10 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 	if err != nil {
 		return err
 	}
-	if !authenticated(os.LookupEnv) {
+	score := scanTarget
+	if run.Config["source"] == sourcePublished {
+		score = e.published.scanTarget
+	} else if !authenticated(os.LookupEnv) {
 		return fmt.Errorf("scorecard needs a GitHub token: set %s in the environment recon runs in", credentials[0])
 	}
 	file, err := os.Create(run.Out)
@@ -130,24 +163,17 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 
 	encoder := json.NewEncoder(file)
 	stats := api.ScanStats{PassRecorded: true}
+	verdicts := map[string]int{}
 	for index, target := range targets {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		report, err := scanTarget(ctx, run, target, sink)
+		report, err := score(ctx, run, target, sink)
 		if err != nil {
 			return fmt.Errorf("scorecard against %s: %w", target.ID, err)
 		}
-		if err := sink.Resource(report.resource); err != nil {
+		if err := report.record(encoder, sink); err != nil {
 			return err
-		}
-		for _, finding := range report.findings {
-			if err := encoder.Encode(finding); err != nil {
-				return fmt.Errorf("write scorecard finding: %w", err)
-			}
-			if err := sink.Finding(finding); err != nil {
-				return err
-			}
 		}
 		stats.Hosts++
 		stats.Matched += float64(len(report.findings))
@@ -155,7 +181,30 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 		stats.Errors += float64(report.notRun)
 		stats.Total = stats.Matched + stats.Passed + stats.Errors
 		stats.Percent = float64(index+1) / float64(len(targets)) * 100
+		report.count(verdicts)
+		// A finished run resolves a check it did not restate on one repository when it
+		// has a verdict on another. A check that did not run says nothing, so a run with
+		// such a gap must not claim every check has a verdict.
+		if index == len(targets)-1 && uneven(verdicts, len(targets)) {
+			stats.PassRecorded = false
+			sink.Log("some checks ran on only some of the repositories: findings this run does not mention stay open")
+		}
 		sink.Stats(stats)
+	}
+	return nil
+}
+
+func (p parsed) record(encoder *json.Encoder, sink scan.Sink) error {
+	if err := sink.Resource(p.resource); err != nil {
+		return err
+	}
+	for _, finding := range p.findings {
+		if err := encoder.Encode(finding); err != nil {
+			return fmt.Errorf("write scorecard finding: %w", err)
+		}
+		if err := sink.Finding(finding); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -168,7 +217,7 @@ func scanTarget(ctx context.Context, run engines.Run, target repository.Target, 
 	}
 	sink.Log("scoring " + repository.Normalize(target.URL))
 	invocation := &engines.Invocation{
-		Bin: run.Bin, Args: args, WorkDir: run.WorkDir,
+		Bin: run.Bin, Args: args, WorkDir: run.WorkDir, Env: environment(run.Config),
 		Stdout: scan.LogWriter{Sink: sink}, Stderr: scan.LogWriter{Sink: sink},
 	}
 	result := invocation.Run(ctx)
@@ -186,6 +235,14 @@ func scanTarget(ctx context.Context, run engines.Run, target repository.Target, 
 		sink.Log(fmt.Sprintf("scorecard exited %d: %d checks did not run", result.ExitCode, scored.notRun))
 	}
 	return scored, nil
+}
+
+// environment turns on the one check scorecard refuses to run otherwise.
+func environment(config map[string]any) map[string]string {
+	if !slices.Contains(engines.StringList(config["checks"]), webhooks) {
+		return nil
+	}
+	return map[string]string{"SCORECARD_EXPERIMENTAL": "1"}
 }
 
 func argv(config map[string]any, target repository.Target, report string) ([]string, error) {
@@ -220,7 +277,11 @@ func (e Engine) Command(run engines.Run) []string {
 		bin = EngineName
 	}
 	targets, err := repository.Targets(EngineName, run.ProviderContexts)
-	if err == nil {
+	if err == nil && run.Config["source"] == sourcePublished {
+		if project, err := publishedProject(targets[0]); err == nil {
+			return []string{"curl", "--fail", e.published.url(project, targets[0])}
+		}
+	} else if err == nil {
 		var args []string
 		if args, err = argv(run.Config, targets[0], filepath.Join(run.WorkDir, ReportFile(targets[0].ID))); err == nil {
 			return append([]string{bin}, args...)
