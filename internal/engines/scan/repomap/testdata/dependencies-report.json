@@ -1,0 +1,79 @@
+[
+  {
+    "import_chains": [["example.com/acme/cmd", "github.com/acme/router", "golang.org/x/text/language"]],
+    "security": [
+      {
+        "number": 7,
+        "state": "open",
+        "html_url": "https://github.com/acme/api/security/dependabot/7",
+        "dependency": {"package": {"ecosystem": "go", "name": "golang.org/x/text"}, "manifest_path": "go.mod"},
+        "security_advisory": {
+          "ghsa_id": "GHSA-ppp9-7jff-5vj2",
+          "cve_id": "CVE-2021-38561",
+          "summary": "golang.org/x/text/language Out-of-bounds Read vulnerability",
+          "severity": "high",
+          "withdrawn_at": null,
+          "vulnerabilities": [{"package": {"ecosystem": "go", "name": "golang.org/x/text"}, "vulnerable_version_range": "< 0.3.7", "severity": "high"}]
+        },
+        "security_vulnerability": {"package": {"ecosystem": "go", "name": "golang.org/x/text"}, "vulnerable_version_range": "< 0.3.7", "severity": "high"}
+      }
+    ],
+    "manager": "go",
+    "name": "golang.org/x/text",
+    "file": "checkout-acme-api/go.mod",
+    "scope": "require",
+    "old_version": "v0.3.0",
+    "new_version": "v0.40.0",
+    "written": false,
+    "dry_run": false,
+    "checked": true
+  },
+  {
+    "security": [
+      {
+        "number": 8,
+        "state": "open",
+        "html_url": "https://github.com/acme/api/security/dependabot/8",
+        "dependency": {"package": {"ecosystem": "go", "name": "github.com/acme/unused"}, "manifest_path": "go.mod"},
+        "security_advisory": {
+          "ghsa_id": "GHSA-aaaa-bbbb-cccc",
+          "cve_id": "",
+          "summary": "Example advisory with no CVE",
+          "severity": "medium",
+          "withdrawn_at": null,
+          "vulnerabilities": []
+        },
+        "security_vulnerability": {"package": {"ecosystem": "go", "name": "github.com/acme/unused"}, "vulnerable_version_range": "<= 1.2.0", "severity": "medium"}
+      }
+    ],
+    "manager": "go",
+    "name": "github.com/acme/unused",
+    "file": "checkout-acme-api/go.mod",
+    "scope": "require",
+    "old_version": "v1.2.0",
+    "new_version": "v1.3.0",
+    "written": false,
+    "dry_run": false,
+    "checked": true
+  },
+  {
+    "security": [
+      {
+        "number": 9,
+        "state": "open",
+        "html_url": "https://github.com/acme/api/security/dependabot/9",
+        "dependency": {"package": {"ecosystem": "go", "name": "github.com/acme/patched"}, "manifest_path": "go.mod"},
+        "security_advisory": {"ghsa_id": "GHSA-dddd-eeee-ffff", "cve_id": "CVE-2020-0009", "summary": "Fixed on this revision", "severity": "low", "withdrawn_at": null, "vulnerabilities": []},
+        "security_vulnerability": {"package": {"ecosystem": "go", "name": "github.com/acme/patched"}, "vulnerable_version_range": "< 1.1.0", "severity": "low"}
+      }
+    ],
+    "manager": "go",
+    "name": "github.com/acme/patched",
+    "file": "checkout-acme-api/go.mod",
+    "scope": "require",
+    "old_version": "v1.1.0",
+    "written": false,
+    "dry_run": false,
+    "skipped": "already fixed locally"
+  }
+]

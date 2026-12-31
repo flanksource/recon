@@ -5,6 +5,8 @@
   "trivy",
   "osv-scanner",
   "scorecard",
+  "github",
+  "repomap",
   "prowler",
   "inspec",
   { "type": "section-header", "label": "Discovery engines" },

@@ -1,0 +1,152 @@
+[
+  {
+    "image_security": {
+      "before": {
+        "reference": "alpine:3.17.0",
+        "digest_reference": "alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+        "vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2023-42363",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.35.0-r29",
+            "FixedVersion": "1.35.0-r31",
+            "Severity": "MEDIUM",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-42363"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libcrypto3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libssl3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          }
+        ]
+      },
+      "after": {
+        "reference": "",
+        "digest_reference": "",
+        "vulnerabilities": null
+      },
+      "fixed": 0,
+      "remaining": 0
+    },
+    "manager": "image",
+    "name": "alpine",
+    "file": "checkout-acme-api/Dockerfile",
+    "scope": "base image line/4",
+    "old_version": "3.17.0",
+    "written": false,
+    "dry_run": false,
+    "error": "target image introduces CVE-2026-124747 in busybox",
+    "status": "failed [1]"
+  },
+  {
+    "image_security": {
+      "before": {
+        "reference": "alpine:3.17.0",
+        "digest_reference": "alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+        "vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2023-42363",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.35.0-r29",
+            "FixedVersion": "1.35.0-r31",
+            "Severity": "MEDIUM",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-42363"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libcrypto3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libssl3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          }
+        ]
+      },
+      "after": {
+        "reference": "",
+        "digest_reference": "",
+        "vulnerabilities": null
+      },
+      "fixed": 0,
+      "remaining": 0
+    },
+    "manager": "image",
+    "name": "alpine",
+    "file": "checkout-acme-api/deploy/app.yaml",
+    "scope": "Deployment/acme/api container/api",
+    "old_version": "3.17.0",
+    "written": false,
+    "dry_run": false,
+    "error": "target image introduces CVE-2026-124747 in busybox",
+    "status": "failed [1]"
+  },
+  {
+    "manager": "image",
+    "name": "${BASE}",
+    "file": "checkout-acme-api/Dockerfile",
+    "scope": "base image line/3",
+    "old_version": "${BASE}",
+    "written": false,
+    "dry_run": false,
+    "skipped": "not scanned: checkout-acme-api/Dockerfile:3: base image ARG BASE has no global default",
+    "status": "not scanned: checkout-acme-api/Dockerfile:3: base image ARG BASE has no global default"
+  },
+  {
+    "image_security": {
+      "before": {
+        "reference": "busybox:latest",
+        "digest_reference": "busybox@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5",
+        "vulnerabilities": null
+      },
+      "after": {
+        "reference": "",
+        "digest_reference": "",
+        "vulnerabilities": null
+      },
+      "fixed": 0,
+      "remaining": 0
+    },
+    "manager": "image",
+    "name": "busybox",
+    "file": "checkout-acme-api/deploy/app.yaml",
+    "scope": "Deployment/acme/api container/float",
+    "old_version": "latest",
+    "written": false,
+    "dry_run": false,
+    "skipped": "no image vulnerabilities found",
+    "consumers": [
+      "checkout-acme-api/deploy/app.yaml (Deployment/acme/api container/float)"
+    ],
+    "status": "no image vulnerabilities found"
+  },
+  {
+    "manager": "image",
+    "name": "localhost:1/acme/absent",
+    "file": "checkout-acme-api/deploy/app.yaml",
+    "scope": "Deployment/acme/api container/missing",
+    "old_version": "1.2.3",
+    "written": false,
+    "dry_run": false,
+    "error": "scan image localhost:1/acme/absent:1.2.3 with Trivy: exit status 1: 2026-12-31T08:23:11+02:00\tFATAL\tFatal error\trun error: image scan error: scan error: unable to initialize a scan service: unable to initialize artifact: unable to initialize container image: unable to find the specified image \"localhost:1/acme/absent:1.2.3\" in [\"remote\"]: 1 error occurred:\n\t* remote error: Get \"https://localhost:1/v2/\": dial tcp [::1]:1: connect: connection refused; Get \"http://localhost:1/v2/\": dial tcp [::1]:1: connect: connection refused\n\n\n",
+    "status": "failed [2]"
+  }
+]

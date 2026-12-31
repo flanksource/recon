@@ -1,0 +1,152 @@
+{
+  "version": "1",
+  "root": {
+    "dir": "/run/checkout-acme-api",
+    "remote": "https://github.com/acme/api.git",
+    "commit": "ac8ceefb060449abf61982111b467d552e6293dd",
+    "dirty": false
+  },
+  "manifests": [
+    {
+      "path": "deploy/app.yaml",
+      "sha256": "e92f7456ded33261cb905b3a0deeaabc66c1eb25c6a67a09423cb0665b6a5201"
+    }
+  ],
+  "dependencies": [
+    {
+      "id": "image:container images",
+      "manager": "image",
+      "name": "container images",
+      "project": ".",
+      "indirect": true
+    },
+    {
+      "id": "image:alpine@3.17.0",
+      "manager": "image",
+      "name": "alpine",
+      "version": "3.17.0",
+      "scope": "Deployment/acme/api container/api",
+      "project": "deploy",
+      "direct": true,
+      "location": {
+        "file": "deploy/app.yaml",
+        "start_line": 9,
+        "start_column": 18,
+        "end_line": 9,
+        "end_column": 31
+      }
+    },
+    {
+      "id": "image:busybox@latest",
+      "manager": "image",
+      "name": "busybox",
+      "version": "latest",
+      "scope": "Deployment/acme/api container/float",
+      "project": "deploy",
+      "direct": true,
+      "location": {
+        "file": "deploy/app.yaml",
+        "start_line": 11,
+        "start_column": 18,
+        "end_line": 11,
+        "end_column": 32
+      }
+    },
+    {
+      "id": "image:localhost:1/acme/absent@1.2.3",
+      "manager": "image",
+      "name": "localhost:1/acme/absent",
+      "version": "1.2.3",
+      "scope": "Deployment/acme/api container/missing",
+      "project": "deploy",
+      "direct": true,
+      "location": {
+        "file": "deploy/app.yaml",
+        "start_line": 13,
+        "start_column": 18,
+        "end_line": 13,
+        "end_column": 47
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "image:container images",
+      "to": "image:alpine@3.17.0",
+      "manager": "image",
+      "scope": "Deployment/acme/api container/api"
+    },
+    {
+      "from": "image:container images",
+      "to": "image:busybox@latest",
+      "manager": "image",
+      "scope": "Deployment/acme/api container/float"
+    },
+    {
+      "from": "image:container images",
+      "to": "image:localhost:1/acme/absent@1.2.3",
+      "manager": "image",
+      "scope": "Deployment/acme/api container/missing"
+    }
+  ],
+  "resources": [
+    {
+      "ref": {
+        "apiVersion": "apps/v1",
+        "kind": "Deployment",
+        "namespace": "acme",
+        "name": "api",
+        "start_line": 1,
+        "end_line": 13
+      },
+      "location": {
+        "file": "deploy/app.yaml",
+        "start_line": 1,
+        "start_column": 1,
+        "end_line": 13,
+        "end_column": 47
+      },
+      "containers": [
+        {
+          "name": "api",
+          "location": {
+            "file": "deploy/app.yaml",
+            "start_line": 9,
+            "start_column": 18,
+            "end_line": 9,
+            "end_column": 31
+          },
+          "images": [
+            "image:alpine@3.17.0"
+          ]
+        },
+        {
+          "name": "float",
+          "location": {
+            "file": "deploy/app.yaml",
+            "start_line": 11,
+            "start_column": 18,
+            "end_line": 11,
+            "end_column": 32
+          },
+          "images": [
+            "image:busybox@latest"
+          ]
+        },
+        {
+          "name": "missing",
+          "location": {
+            "file": "deploy/app.yaml",
+            "start_line": 13,
+            "start_column": 18,
+            "end_line": 13,
+            "end_column": 47
+          },
+          "images": [
+            "image:localhost:1/acme/absent@1.2.3"
+          ]
+        }
+      ]
+    }
+  ]
+}

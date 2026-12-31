@@ -24,6 +24,8 @@ Each engine describes its own options, grouped into sections, and those descript
 | [trivy](./trivy) | Provider contexts: images, repositories, directories | `engine install` (GitHub release) or `PATH` | `image-vulnerabilities` | no | Always safe |
 | [osv-scanner](./osv-scanner) | Provider contexts: git repositories | `engine install` (GitHub release) or `PATH`; needs `git` | `repository-dependencies` | no | Always safe |
 | [scorecard](./scorecard) | Provider contexts: git repositories | `engine install` (GitHub release) or `PATH`; needs a GitHub token | `all-checks` | yes | Always safe |
+| [github](./github) | Provider contexts: git repositories on github.com | Part of `reconctl`; needs a GitHub token | `security-alerts` | no | Always safe |
+| [repomap](./repomap) | Provider contexts: git repositories | `engine install` (GitHub release) or `PATH`; needs `git`, and `trivy` or `go` with a GitHub token | `deployed-images` | clean images only | Always safe |
 | [prowler](./prowler) | Provider contexts for 23 providers | `pipx` from a pinned commit; `PATH` only | `gcp-cis-5-0-gcp` | yes | Always safe |
 | [inspec](./inspec) | GCP projects listed on `gcp` provider contexts | `engine install` (system-wide, sudo) or `PATH` | `gcp-cis` | yes | Always safe |
 

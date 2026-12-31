@@ -22,8 +22,8 @@ env: []
 # Load environment variables from whole Secrets or ConfigMaps, as Kubernetes
 # EnvFromSource objects. Sign-in needs either OIDC_ISSUER, OIDC_CLIENT_ID,
 # OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL and OIDC_ALLOWED_DOMAINS, or
-# CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY and CLERK_ORG_ID. scorecard needs
-# GITHUB_AUTH_TOKEN.
+# CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY and CLERK_ORG_ID. The
+# scorecard and github engines need GITHUB_AUTH_TOKEN.
 envFrom: []
 
 resources: {}
