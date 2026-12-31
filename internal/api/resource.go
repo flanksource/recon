@@ -176,6 +176,17 @@ type Resource struct {
 	Passed     StringList `json:"passed,omitempty"`
 	Suppressed StringList `json:"suppressed,omitempty"`
 
+	// Partial says this run did not look for everything its profile asks for on
+	// this resource, so an advisory it did not restate is not thereby fixed.
+	// Written by an engine, never stored.
+	Partial bool `json:"-"`
+
+	// Evaluated holds check id prefixes whose every check this run judged on this
+	// resource, so an open one it did not restate is resolved. For an engine whose
+	// passes name the scan and whose failures name a rule within it.
+	// Written by an engine, never stored.
+	Evaluated StringList `json:"-"`
+
 	// Findings and Severities are the read side: what is open against it now.
 	Findings   int            `json:"findings"`
 	Severities map[string]int `json:"severities,omitempty"`

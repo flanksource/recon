@@ -329,9 +329,15 @@ func (s *Store) FinalizeScan(ctx context.Context, options FinalizeScanOptions) e
 		// Only a run that finished: one that stopped early did not look at everything
 		// it was pointed at, and its silence would read as an answer.
 		if phase == api.PhaseDone {
+			partial := map[api.ResourceKey]bool{}
+			for _, resource := range options.Resources {
+				partial[resource.Key()] = resource.Partial
+			}
 			examined := make([]string, 0, len(ids))
-			for _, id := range ids {
-				examined = append(examined, id)
+			for key, id := range ids {
+				if !partial[key] {
+					examined = append(examined, id)
+				}
 			}
 			if err := recordCoverage(tx, runCoverage{
 				ScanID: options.Scan.ID, Engine: options.Scan.Engine, Profile: options.Scan.Profile,
