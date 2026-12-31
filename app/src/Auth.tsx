@@ -1,5 +1,5 @@
-// The serving Recon process supplies Clerk's public runtime configuration, so
-// one frontend build can be reused by every tenant deployment.
+// The serving Recon process says how people sign in, so one frontend build can be
+// reused by every tenant deployment.
 import {
   ClerkProvider,
   SignIn,
@@ -11,30 +11,43 @@ import {
   useSession,
   useUser,
 } from "@clerk/react";
-import { Button } from "@flanksource/clicky-ui/components";
+import { Button, DropdownMenu } from "@flanksource/clicky-ui/components";
 import { useEffect, useState, type ReactNode } from "react";
 import { App } from "./App";
 
+type OIDCUser = { email: string; name?: string };
+
 type PublicAuthConfig =
   | { enabled: false }
-  | { enabled: true; publishableKey: string; organizationId: string };
+  | { enabled: true; provider: "clerk"; publishableKey: string; organizationId: string }
+  | { enabled: true; provider: "oidc"; user?: OIDCUser };
 
 type ConfigState =
   | { phase: "loading" }
   | { phase: "failed"; message: string }
   | { phase: "ready"; config: PublicAuthConfig };
 
-/** Loads the non-secret Clerk settings before Clerk or the application mounts. */
+/** Loads the non-secret sign-in settings before Clerk or the application mounts. */
 async function loadAuthConfig(): Promise<PublicAuthConfig> {
   const response = await fetch("/api/auth/config");
   if (!response.ok) {
     throw new Error(`GET /api/auth/config failed: ${response.status}`);
   }
 
-  const config = (await response.json()) as Partial<PublicAuthConfig>;
+  const config = (await response.json()) as {
+    enabled?: boolean;
+    provider?: string;
+    publishableKey?: string;
+    organizationId?: string;
+    user?: OIDCUser;
+  };
   if (config.enabled === false) return { enabled: false };
+  if (config.enabled === true && config.provider === "oidc") {
+    return { enabled: true, provider: "oidc", user: config.user };
+  }
   if (
     config.enabled !== true ||
+    config.provider !== "clerk" ||
     typeof config.publishableKey !== "string" ||
     typeof config.organizationId !== "string"
   ) {
@@ -42,6 +55,7 @@ async function loadAuthConfig(): Promise<PublicAuthConfig> {
   }
   return {
     enabled: true,
+    provider: "clerk",
     publishableKey: config.publishableKey,
     organizationId: config.organizationId,
   };
@@ -79,6 +93,13 @@ export function AuthenticatedApp() {
     );
   }
   if (!state.config.enabled) return <App />;
+  if (state.config.provider === "oidc") {
+    return state.config.user ? (
+      <App accountControl={<OIDCAccount user={state.config.user} />} />
+    ) : (
+      <OIDCSignIn />
+    );
+  }
 
   return (
     <ClerkProvider
@@ -91,6 +112,49 @@ export function AuthenticatedApp() {
     >
       <TenantGate organizationId={state.config.organizationId} />
     </ClerkProvider>
+  );
+}
+
+// A button, not a redirect: a browser that refuses the session cookie would go
+// between here and the provider forever.
+function OIDCSignIn() {
+  const page = window.location.pathname + window.location.search;
+  return (
+    <FullPageMessage
+      title="Recon"
+      action={
+        <Button onClick={() => window.location.assign(`/auth/login?next=${encodeURIComponent(page)}`)}>
+          Sign in
+        </Button>
+      }
+    >
+      Sign in to access this tenant’s security inventory.
+    </FullPageMessage>
+  );
+}
+
+function OIDCAccount({ user }: { user: OIDCUser }) {
+  const [error, setError] = useState<string>();
+  const signOut = async () => {
+    const response = await fetch("/auth/logout", { method: "POST" });
+    if (!response.ok) {
+      setError(`Sign-out failed: ${response.status}`);
+      return;
+    }
+    window.location.assign("/");
+  };
+  return (
+    <DropdownMenu label={user.name ?? user.email} role="dialog" menuLabel="Account" variant="ghost">
+      {() => (
+        <div className="flex flex-col gap-2 px-3 py-1.5 text-sm">
+          <span className="text-muted-foreground">{user.email}</span>
+          {error && <span role="alert">{error}</span>}
+          <Button variant="secondary" onClick={() => void signOut()}>
+            Sign out
+          </Button>
+        </div>
+      )}
+    </DropdownMenu>
   );
 }
 

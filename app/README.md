@@ -13,6 +13,22 @@ task -d nuclei app:dev
 
 Open `http://localhost:5280`. From the repository root, `make nuclei-app` starts the same process.
 
+## OIDC authentication
+
+Set all five values on the `reconctl serve` process to sign people in with an OpenID Connect provider:
+
+| Environment variable | Purpose |
+| --- | --- |
+| `OIDC_ISSUER` | The provider's issuer URL, such as `https://accounts.google.com` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A confidential web client at the provider |
+| `OIDC_REDIRECT_URL` | This server's address with the path `/auth/callback`. The client has to allow it. It must be https, except on localhost |
+| `OIDC_ALLOWED_DOMAINS` | Comma-separated email domains to let in. Required, because a public provider signs in everybody |
+
+- The provider has to send `email` and `email_verified` in the ID token. With Google, the account must also belong to the Workspace of an allowed domain.
+- Everybody who is let in has the same access. Scans record the person's email address.
+- A session lasts 12 hours and is kept in memory, so a restart asks people to sign in again. Run one replica.
+- The server doesn't start when it can't reach the provider, when a value is missing, or when Clerk is configured too.
+
 ## Clerk authentication
 
 Set all three values on the `reconctl serve` process to enable authentication:

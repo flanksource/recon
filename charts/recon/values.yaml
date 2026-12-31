@@ -9,7 +9,7 @@ imagePullSecrets: []
 service:
   # false creates no Service and listens on the pod's loopback only, so recon is
   # reachable through `kubectl port-forward` and nothing else on the network. Use
-  # it when Clerk sign-in is not configured.
+  # it when neither OIDC nor Clerk sign-in is configured.
   enabled: true
   port: 8280
 
@@ -20,8 +20,10 @@ extraArgs: []
 env: []
 
 # Load environment variables from whole Secrets or ConfigMaps, as Kubernetes
-# EnvFromSource objects. Sign-in needs CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY
-# and CLERK_ORG_ID, and scorecard needs GITHUB_AUTH_TOKEN.
+# EnvFromSource objects. Sign-in needs either OIDC_ISSUER, OIDC_CLIENT_ID,
+# OIDC_CLIENT_SECRET, OIDC_REDIRECT_URL and OIDC_ALLOWED_DOMAINS, or
+# CLERK_PUBLISHABLE_KEY, CLERK_SECRET_KEY and CLERK_ORG_ID. scorecard needs
+# GITHUB_AUTH_TOKEN.
 envFrom: []
 
 resources: {}

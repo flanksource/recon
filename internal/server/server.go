@@ -35,6 +35,10 @@ type Config struct {
 	Port int
 	Auth auth.Config
 
+	// OIDC signs people in with an OpenID Connect provider. Optional, and never
+	// together with Auth.
+	OIDC *auth.OIDC
+
 	// Namespace is the default Kubernetes namespace for runtime secret
 	// references and metadata catalogs.
 	Namespace string
@@ -90,6 +94,9 @@ func Handler(config Config) http.Handler {
 	if err := config.Auth.Validate(); err != nil {
 		panic(err)
 	}
+	if config.OIDC != nil && config.Auth.Enabled() {
+		panic("Clerk and OIDC sign-in are both configured")
+	}
 
 	// Every component that reaches the database is given it here, in one place.
 	// The CLI path attaches it in a pre-run hook, which serve deliberately skips
@@ -112,7 +119,11 @@ func Handler(config Config) http.Handler {
 	}
 
 	mux := http.NewServeMux()
-	mux.Handle("GET /api/auth/config", auth.ConfigHandler(config.Auth))
+	if config.OIDC != nil {
+		config.OIDC.RegisterHandlers(mux)
+	} else {
+		mux.Handle("GET /api/auth/config", auth.ConfigHandler(config.Auth))
+	}
 	router := route.NewRouter(mux)
 	task.RegisterHandlers(router, "/api/v1")
 	if contextFactory != nil {
@@ -198,15 +209,19 @@ func Handler(config Config) http.Handler {
 		// answers 200 with index.html, which reads to a client as success.
 		mux.Handle("/api/", httpapi.NotFound())
 	}
-	if !config.Auth.Enabled() {
+	var protected http.Handler
+	switch {
+	case config.OIDC != nil:
+		protected = config.OIDC.Protect(mux)
+	case config.Auth.Enabled():
+		protected = auth.Protect(config.Auth, mux)
+	default:
 		return mux
 	}
-
-	protected := auth.Protect(config.Auth, mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The SPA must load before Clerk can establish a session, and its public
-		// configuration is what gives the browser the publishable key. Everything
-		// else under /api is enforced by the same backend boundary.
+		// The SPA must load before somebody can sign in, and the public
+		// configuration is what tells it how. Everything else under /api is
+		// enforced by the same backend boundary.
 		if r.URL.Path == "/api/auth/config" ||
 			(r.URL.Path != "/api" && !strings.HasPrefix(r.URL.Path, "/api/")) {
 			mux.ServeHTTP(w, r)

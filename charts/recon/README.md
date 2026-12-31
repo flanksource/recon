@@ -35,7 +35,20 @@ Open `http://localhost:8280`. For a private registry, set `imagePullSecrets` to 
 
 ## Sign-in
 
-**Without Clerk settings, recon has no sign-in: anyone who reaches the Service can start scans and read findings.** Either set `service.enabled=false`, which leaves `kubectl port-forward deploy/recon 8280` as the only way in, or set up Clerk:
+**Without OIDC or Clerk settings, recon has no sign-in: anyone who reaches the Service can start scans and read findings.** Either set `service.enabled=false`, which leaves `kubectl port-forward deploy/recon 8280` as the only way in, or set up one of the two.
+
+For an OpenID Connect provider such as Google:
+
+```sh
+kubectl --namespace recon create secret generic recon-env \
+  --from-literal=OIDC_ISSUER=https://accounts.google.com \
+  --from-literal=OIDC_CLIENT_ID=... \
+  --from-literal=OIDC_CLIENT_SECRET=... \
+  --from-literal=OIDC_REDIRECT_URL=https://recon.example.com/auth/callback \
+  --from-literal=OIDC_ALLOWED_DOMAINS=example.com
+```
+
+For Clerk:
 
 ```sh
 kubectl --namespace recon create secret generic recon-env \

@@ -1,6 +1,7 @@
 package server_test
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/flanksource/recon"
 	"github.com/flanksource/recon/internal/api"
+	"github.com/flanksource/recon/internal/auth"
 	"github.com/flanksource/recon/internal/cli"
 	"github.com/flanksource/recon/internal/schema"
 	"github.com/flanksource/recon/internal/server"
@@ -238,6 +240,45 @@ var _ = Describe("the HTTP surface", Ordered, Label("db"), func() {
 			Entry("probe", "/api/v1/probe", store.ProbeOpts{}),
 			Entry("profile", "/api/v1/profile", store.ProfileOpts{}),
 		)
+	})
+
+	It("puts OIDC sign-in in front of everything under /api", func() {
+		var provider *httptest.Server
+		provider = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"issuer": provider.URL, "authorization_endpoint": provider.URL + "/authorize",
+				"token_endpoint": provider.URL + "/token", "jwks_uri": provider.URL + "/keys",
+			})
+		}))
+		DeferCleanup(provider.Close)
+		signIn, err := auth.NewOIDC(context.Background(), auth.OIDCConfig{
+			Issuer: provider.URL, ClientID: "id", ClientSecret: "secret",
+			RedirectURL: "http://localhost/auth/callback", AllowedDomains: []string{"example.com"},
+		})
+		Expect(err).ToNot(HaveOccurred())
+		protected := httptest.NewServer(server.Handler(server.Config{
+			Host: "localhost", Root: commandTree(), Registry: cli.EntityRegistry(), Store: st,
+			UI: recon.UI, UIDir: recon.UIDir, OIDC: signIn,
+		}))
+		DeferCleanup(protected.Close)
+
+		client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		for path, status := range map[string]int{
+			"/":                 http.StatusOK,
+			"/api/auth/config":  http.StatusOK,
+			"/auth/login":       http.StatusFound,
+			"/api":              http.StatusUnauthorized,
+			"/api/v1/scan":      http.StatusUnauthorized,
+			"//api/v1/scan":     http.StatusTemporaryRedirect,
+			"/api/openapi.json": http.StatusUnauthorized,
+			"/api/entities":     http.StatusUnauthorized,
+			"/api/scan/events":  http.StatusUnauthorized,
+		} {
+			res, err := client.Get(protected.URL + path)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(res.StatusCode).To(Equal(status), path)
+			Expect(res.Body.Close()).To(Succeed())
+		}
 	})
 
 	Describe("the entity index", func() {

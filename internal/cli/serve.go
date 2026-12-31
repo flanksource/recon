@@ -46,6 +46,19 @@ func newServeCommand() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			oidcConfig, err := auth.OIDCFromEnvironment(os.LookupEnv)
+			if err != nil {
+				return err
+			}
+			var signIn *auth.OIDC
+			if oidcConfig.Enabled() {
+				if authConfig.Enabled() {
+					return errors.New("set the CLERK_ or the OIDC_ variables, not both")
+				}
+				if signIn, err = auth.NewOIDC(cmd.Context(), oidcConfig); err != nil {
+					return err
+				}
+			}
 			if err := scans.SetConcurrency(scanConcurrency); err != nil {
 				return err
 			}
@@ -66,7 +79,9 @@ func newServeCommand() *cobra.Command {
 					cmd.Printf("seeded %d default engine profiles\n", seeded)
 				}
 
-				return serve(cmd, st, host, port, namespace, dev, authConfig)
+				return serve(cmd, server.Config{
+					Host: host, Port: port, Namespace: namespace, Auth: authConfig, OIDC: signIn, Store: st,
+				}, dev)
 			})
 		},
 	}
@@ -82,20 +97,10 @@ func newServeCommand() *cobra.Command {
 }
 
 // serve builds the mux and runs until the context is cancelled.
-func serve(
-	cmd *cobra.Command,
-	st *store.Store,
-	host string,
-	port int,
-	namespace string,
-	dev bool,
-	authConfig auth.Config,
-) error {
-	config := server.Config{
-		Host: host, Port: port, Namespace: namespace, Auth: authConfig,
-		Root: cmd.Root(), Registry: registry, Store: st, Scans: scans, Sweeps: sweeps, Probes: liveness,
-		UI: recon.UI, UIDir: recon.UIDir,
-	}
+func serve(cmd *cobra.Command, config server.Config, dev bool) error {
+	config.Root, config.Registry = cmd.Root(), registry
+	config.Scans, config.Sweeps, config.Probes = scans, sweeps, liveness
+	config.UI, config.UIDir = recon.UI, recon.UIDir
 
 	if dev {
 		// Started before the listener so a Vite that cannot come up fails the
@@ -121,7 +126,8 @@ func serve(
 	handler := server.Handler(config)
 
 	// A server that cannot bind must not fire scheduled scans.
-	listener, err := net.Listen("tcp", fmt.Sprintf("%s:%d", host, port))
+	address := fmt.Sprintf("%s:%d", config.Host, config.Port)
+	listener, err := net.Listen("tcp", address)
 	if err != nil {
 		return err
 	}
@@ -139,7 +145,7 @@ func serve(
 	}()
 
 	httpServer := &http.Server{
-		Addr:    fmt.Sprintf("%s:%d", host, port),
+		Addr:    address,
 		Handler: handler,
 		// No WriteTimeout: it is an absolute deadline on the response, which
 		// truncates a streaming endpoint mid-frame rather than timing out an
@@ -155,7 +161,7 @@ func serve(
 		_ = httpServer.Shutdown(shutdown)
 	}()
 
-	cmd.Printf("listening on http://%s:%d\n", host, port)
+	cmd.Printf("listening on http://%s\n", address)
 	if err := httpServer.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
