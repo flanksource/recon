@@ -49,6 +49,8 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 		id, pkg  string
 		severity api.Severity
 		aliases  []string
+		// source is where the engine took the severity from.
+		source string
 	}
 
 	type scanned struct {
@@ -81,6 +83,9 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 				tags := []string{"package:" + found.pkg}
 				for _, alias := range found.aliases {
 					tags = append(tags, "alias:"+alias)
+				}
+				if found.source != "" {
+					tags = append(tags, "severity-source:"+found.source)
 				}
 				finding := repository.Record{
 					Engine: result.engine, Target: target(result.target), CheckID: found.id, Title: found.id,
@@ -137,6 +142,21 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 		Expect(found.FirstSeen).To(Equal(first))
 		Expect(found.LastSeen).To(Equal(last))
 		Expect(found.TargetID).To(Equal(api1))
+	})
+
+	It("takes Bitnami's rating only when no other engine has one", func() {
+		bitnami := []advisory{{id: cve, pkg: "stdlib", severity: api.SeverityCritical, source: "BIT-golang-2026-62290"}}
+		severity := func() api.Severity {
+			rows := list(store.FindingStateOpts{})
+			Expect(rows).To(HaveLen(1))
+			return rows[0].Severity
+		}
+		scan(scanned{engine: "osv-scanner", target: api1, found: bitnami})
+		Expect(severity()).To(Equal(api.SeverityCritical))
+		scan(scanned{engine: "trivy", target: api1, found: []advisory{{id: cve, pkg: "stdlib", severity: api.SeverityUnknown}}})
+		Expect(severity()).To(Equal(api.SeverityCritical))
+		scan(scanned{engine: "trivy", target: api1, found: []advisory{{id: cve, pkg: "stdlib", severity: api.SeverityMedium}}})
+		Expect(severity()).To(Equal(api.SeverityMedium))
 	})
 
 	It("joins two ids through a third that knows both", func() {
