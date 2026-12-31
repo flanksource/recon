@@ -47,6 +47,10 @@ cp "$report" "$output_directory/report.ocsf.json"
 printf '%s\n' "provider output" > "$output_directory/report.csv"
 printf '%s\n' "<html>provider output</html>" > "$output_directory/report.html"
 printf '%s\n' "completed provider audit"
+if [ -f "$root/prowler.log" ]
+then
+  cat "$root/prowler.log" >&2
+fi
 exit_code=3
 if [ -f "$root/exit-code" ]
 then

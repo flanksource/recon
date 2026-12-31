@@ -23,6 +23,7 @@ ARG NODE_VERSION=24
 ARG PYTHON_VERSION=3.12
 ARG PNPM_VERSION=11.22.0
 ARG FACET_VERSION=0.1.95
+ARG ZIZMOR_VERSION=1.24.1
 
 FROM node:${NODE_VERSION}-bookworm-slim AS ui
 ARG PNPM_VERSION
@@ -78,6 +79,28 @@ RUN case "${TARGETARCH}" in \
     && chmod 0755 /usr/local/bin/facet \
     && facet --version
 
+# Prowler shells out to zizmor to scan GitHub Actions workflows, and skips that
+# check when it is missing. The version and digests are the ones Prowler's own
+# Dockerfile pins at PinnedCommit; move them with it.
+FROM debian:bookworm-slim AS zizmor
+ARG ZIZMOR_VERSION
+ARG TARGETARCH
+ARG ZIZMOR_SHA256_AMD64=a8000f3c683319a523d3b20df0e75457ba591f049cfcbfa98966631b56733c03
+ARG ZIZMOR_SHA256_ARM64=d66e37ef8a375fb07939c630ebf9709a6e0f20242bdc3faf672a7ed97e0b768d
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/*
+RUN case "${TARGETARCH}" in \
+        amd64) target=x86_64-unknown-linux-gnu; digest="${ZIZMOR_SHA256_AMD64}" ;; \
+        arm64) target=aarch64-unknown-linux-gnu; digest="${ZIZMOR_SHA256_ARM64}" ;; \
+        *) echo "unsupported TARGETARCH ${TARGETARCH}" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/zizmor.tar.gz "https://github.com/zizmorcore/zizmor/releases/download/v${ZIZMOR_VERSION}/zizmor-${target}.tar.gz" \
+    && echo "${digest}  /tmp/zizmor.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/zizmor.tar.gz -C /tmp \
+    && install -m 0755 /tmp/zizmor /usr/local/bin/zizmor \
+    && zizmor --version
+
 FROM python:${PYTHON_VERSION}-slim-bookworm
 ARG REFRESH=0
 
@@ -91,6 +114,7 @@ RUN apt-get update \
 COPY --from=prowler /opt/prowler /opt/prowler
 COPY --from=build /out/reconctl /usr/local/bin/reconctl
 COPY --from=facet /usr/local/bin/facet /usr/local/bin/facet
+COPY --from=zizmor /usr/local/bin/zizmor /usr/local/bin/zizmor
 
 # Expose Prowler without adding its Python dependencies' commands to PATH.
 RUN ln -s /opt/prowler/bin/prowler /usr/local/bin/prowler
