@@ -14,11 +14,13 @@ require (
 	github.com/flanksource/sqlglot-go v1.7.38
 	github.com/go-jose/go-jose/v4 v4.1.7
 	github.com/google/cel-go v0.31.0
+	github.com/google/go-github/v93 v93.0.0
 	github.com/google/uuid v1.6.1-0.20241114170450-2d3c2a9cc518
 	github.com/lib/pq v1.12.3
 	github.com/logrusorgru/aurora/v4 v4.0.0
 	github.com/onsi/ginkgo/v2 v2.33.1
 	github.com/onsi/gomega v1.44.0
+	github.com/pandatix/go-cvss v0.6.4
 	github.com/projectdiscovery/goflags v0.1.75
 	github.com/projectdiscovery/gologger v1.1.71
 	github.com/projectdiscovery/nuclei/v3 v3.11.1

@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -50,7 +49,12 @@ type vulnerability struct {
 	Summary   string `json:"summary"`
 	Details   string `json:"details"`
 	Published string `json:"published"`
-	Database  struct {
+	Withdrawn string `json:"withdrawn"`
+	// Severity are CVSS vectors.
+	Severity []struct {
+		Score string `json:"score"`
+	} `json:"severity"`
+	Database struct {
 		Severity string `json:"severity"`
 	} `json:"database_specific"`
 	References []struct {
@@ -70,7 +74,7 @@ type vulnerability struct {
 
 type parsed struct{ findings []api.Finding }
 
-func readReport(path, checkout string, target repository.Target) (*parsed, error) {
+func loadReport(path string) (*document, error) {
 	body, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read osv-scanner report: %w", err)
@@ -82,16 +86,20 @@ func readReport(path, checkout string, target repository.Target) (*parsed, error
 	if report.Results == nil {
 		return nil, fmt.Errorf("osv-scanner report %s has no results: the fields recon reads have moved", filepath.Base(path))
 	}
+	return &report, nil
+}
 
+// parse renders the report. looked holds the severities the report itself lacks.
+func (d document) parse(checkout string, target repository.Target, looked *lookups) (*parsed, error) {
 	found := &parsed{}
-	for _, examined := range *report.Results {
+	for _, examined := range *d.Results {
 		source := examined.Source.Path
 		if relative, err := filepath.Rel(checkout, source); err == nil && filepath.IsLocal(relative) {
 			source = relative
 		}
 		for _, item := range examined.Packages {
 			for _, advisory := range item.Groups {
-				finding, err := item.finding(advisory, source, target)
+				finding, err := item.finding(advisory, source, target, looked)
 				if err != nil {
 					return nil, err
 				}
@@ -103,39 +111,23 @@ func readReport(path, checkout string, target repository.Target) (*parsed, error
 }
 
 // finding renders one advisory against one package in one manifest.
-func (p pkg) finding(advisory group, source string, target repository.Target) (api.Finding, error) {
-	members := []vulnerability{}
-	for _, candidate := range p.Vulnerabilities {
-		if slices.Contains(advisory.IDs, candidate.ID) {
-			members = append(members, candidate)
-		}
-	}
+func (p pkg) finding(advisory group, source string, target repository.Target, looked *lookups) (api.Finding, error) {
+	members := p.members(advisory)
 	if len(members) == 0 {
 		return api.Finding{}, fmt.Errorf("osv-scanner group %v on %s names no reported vulnerability", advisory.IDs, p.Package.Name)
 	}
 
-	ids := slices.Concat(advisory.IDs, advisory.Aliases)
-	slices.Sort(ids)
-	ids = slices.Compact(ids)
+	ids := advisory.ids()
 	checkID := canonical(ids)
-	severity := advisory.severity(members)
-
-	title, desc, fixed, references := checkID+" in "+p.Package.Name, "", []string{}, []string{}
-	for _, member := range members {
-		if member.Summary != "" {
-			title = member.Summary
-		}
-		if len(member.Details) > len(desc) {
-			desc = member.Details
-		}
-		for _, reference := range member.References {
-			references = append(references, reference.URL)
-		}
-		fixed = append(fixed, member.fixedIn(p.Package.Name)...)
+	rated := advisory.rating(members)
+	if !rated.known() {
+		rated = looked.rate(ids)
 	}
-	slices.Sort(references)
-	slices.Sort(fixed)
-	references, fixed = slices.Compact(references), slices.Compact(fixed)
+
+	told := describe(members, p.Package.Name)
+	if told.title == "" {
+		told.title = checkID + " in " + p.Package.Name
+	}
 
 	tags := []string{"class:lang-pkgs", "package:" + p.Package.Name, "type:" + p.Package.Ecosystem}
 	for _, id := range ids {
@@ -143,25 +135,54 @@ func (p pkg) finding(advisory group, source string, target repository.Target) (a
 			tags = append(tags, repository.AliasKey+":"+id)
 		}
 	}
+	if rated.known() {
+		tags = append(tags, severityTag+":"+rated.source)
+	}
 	remediation := "No fixed version published for " + p.Package.Name + " " + p.Package.Version
-	if len(fixed) > 0 {
-		remediation = "Upgrade " + p.Package.Name + " from " + p.Package.Version + ": fixed in " + strings.Join(fixed, ", ")
+	if len(told.fixed) > 0 {
+		remediation = "Upgrade " + p.Package.Name + " from " + p.Package.Version + ": fixed in " + strings.Join(told.fixed, ", ")
 	}
 
 	return repository.Record{
 		Engine: EngineName, Target: target, CheckID: checkID,
-		Title: title, Desc: desc, Severity: severity, Class: "vulnerability",
+		Title: told.title, Desc: told.desc, Severity: rated.severity, Class: "vulnerability",
 		MatchedAt: source + ": " + p.Package.Name + "@" + p.Package.Version,
-		Tags:      tags, Time: publishedAt(members), Remediation: remediation, References: references,
+		Tags:      tags, Time: publishedAt(members), Remediation: remediation, References: told.references,
 		Vulnerable: []ocsf.Vulnerability{{
-			Title: title, Desc: desc, Severity: string(severity), References: references,
-			FixAvailable: len(fixed) > 0, IsFixAvailable: len(fixed) > 0,
-			CVE: &ocsf.CVE{UID: checkID, Title: title},
+			Title: told.title, Desc: told.desc, Severity: string(rated.severity), References: told.references,
+			FixAvailable: len(told.fixed) > 0, IsFixAvailable: len(told.fixed) > 0,
+			CVE: &ocsf.CVE{UID: checkID, Title: told.title},
 			AffectedPackages: []ocsf.AffectedPackage{{
-				Name: p.Package.Name, Version: p.Package.Version, FixedInVersion: strings.Join(fixed, ", "),
+				Name: p.Package.Name, Version: p.Package.Version, FixedInVersion: strings.Join(told.fixed, ", "),
 			}},
 		}},
 	}.Finding(), nil
+}
+
+// account is what the grouped advisories say between them.
+type account struct {
+	title, desc       string
+	fixed, references []string
+}
+
+func describe(members []vulnerability, name string) account {
+	told := account{fixed: []string{}, references: []string{}}
+	for _, member := range members {
+		if member.Summary != "" {
+			told.title = member.Summary
+		}
+		if len(member.Details) > len(told.desc) {
+			told.desc = member.Details
+		}
+		for _, reference := range member.References {
+			told.references = append(told.references, reference.URL)
+		}
+		told.fixed = append(told.fixed, member.fixedIn(name)...)
+	}
+	slices.Sort(told.references)
+	slices.Sort(told.fixed)
+	told.references, told.fixed = slices.Compact(told.references), slices.Compact(told.fixed)
+	return told
 }
 
 // canonical picks the id a finding is filed under: the CVE, which every scanner
@@ -175,38 +196,6 @@ func canonical(ids []string) string {
 		}
 	}
 	return ids[0]
-}
-
-// severity prefers the rating an advisory database assigned and falls back to
-// the CVSS score, on FIRST's qualitative scale. Neither is unknown, not low.
-func (g group) severity(members []vulnerability) api.Severity {
-	ranked := []api.Severity{api.SeverityCritical, api.SeverityHigh, api.SeverityMedium, api.SeverityLow}
-	worst := len(ranked)
-	for _, member := range members {
-		rating := member.Database.Severity
-		if strings.EqualFold(rating, "moderate") {
-			rating = string(api.SeverityMedium)
-		}
-		if rank := slices.Index(ranked, api.ParseSeverity(rating)); rank >= 0 {
-			worst = min(worst, rank)
-		}
-	}
-	if worst < len(ranked) {
-		return ranked[worst]
-	}
-	score, err := strconv.ParseFloat(g.MaxSeverity, 64)
-	switch {
-	case err != nil || score <= 0:
-		return api.SeverityUnknown
-	case score >= 9:
-		return api.SeverityCritical
-	case score >= 7:
-		return api.SeverityHigh
-	case score >= 4:
-		return api.SeverityMedium
-	default:
-		return api.SeverityLow
-	}
 }
 
 func (v vulnerability) fixedIn(name string) []string {
