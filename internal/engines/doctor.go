@@ -3,7 +3,6 @@ package engines
 import (
 	"context"
 	"fmt"
-	"time"
 
 	"github.com/flanksource/deps/pkg/version"
 )
@@ -22,8 +21,6 @@ func (p *Provisioner) Check(ctx context.Context, spec Spec) (string, error) {
 	if spec.InProcess {
 		return fmt.Sprintf("%s %s", spec.Version, path), nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
 	installed, err := installedVersion(ctx, spec, path)
 	if err != nil {
 		return "", err
