@@ -1,0 +1,38 @@
+# recon
+
+> Attack-surface inventory, discovery, scanning and compliance benchmarks with reconctl.
+
+## Guide
+
+- [Introduction](/recon/guide/index.md): What recon is, the problem it solves, and how its pieces fit together.
+- [Quick start](/recon/guide/quick-start.md): Add a target, discover it, run a safe scan, read the findings, and accept one — in the UI or on the CLI.
+- [Inventory and targets](/recon/guide/inventory.md): Targets, classes, tags, and the split between curated and machine-owned fields.
+- [Profiles](/recon/guide/profiles.md): Engine profiles — what ships built in, how they are stored and edited, and how a run overrides them.
+- [Resources and finding states](/recon/guide/resources.md): Resources record everything a scan examined, so recon can tell clean from unchecked and say which findings were fixed.
+- [Discovery](/recon/guide/discovery.md): Refresh the inventory from DNS zones, hosts, domains and CIDRs with pluggable discovery engines.
+- [Scanning](/recon/guide/scanning.md): Run nuclei, Trivy, Prowler and InSpec scans over inventory selections and read their retained artifacts.
+- [Compliance benchmarks](/recon/guide/compliance.md): Run CIS benchmarks with CINC Auditor and provider-native checks with Prowler against cloud accounts.
+- [Muting findings](/recon/guide/muting.md): Record accepted findings as mute rules, scope them with CEL over OCSF, and preview their reach.
+- [Syncing to Mission Control](/recon/guide/mission-control.md): Push resources and current finding states to Mission Control as stable insights attached to the right config item.
+- [Admin app](/recon/guide/admin-app.md): The browser UI for the inventory, scans, profiles, mutes and resources.
+- [Safety notes](/recon/guide/safety.md): What is safe to scan, what is not, and what must never be committed.
+- [Development setup](/recon/guide/contributing.md): Build reconctl and the admin UI from source, provision engines, and run the docs site locally.
+
+## Reference
+
+- [Reference](/recon/reference/index.md): Command, API and engine reference for reconctl.
+- [CLI](/recon/reference/cli.md): reconctl commands, verbs, global flags and argument conventions.
+- [HTTP API](/recon/reference/http-api.md): The REST surface reconctl serve publishes, its OpenAPI description, and the scan artifact routes.
+- [Engines](/recon/reference/engines/index.md): Every discovery and scan engine recon runs, what each one targets, how it is installed and what it records.
+- [nuclei](/recon/reference/engines/nuclei.md): Template-driven checks against every endpoint discovery found — profiles, options, outputs and mute behaviour.
+- [trivy](/recon/reference/engines/trivy.md): Vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories.
+- [osv-scanner](/recon/reference/engines/osv-scanner.md): Known vulnerabilities in the dependencies a git repository pins, from the OSV database.
+- [scorecard](/recon/reference/engines/scorecard.md): How a repository is maintained, scored by OpenSSF Scorecard.
+- [prowler](/recon/reference/engines/prowler.md): Provider-native cloud security and compliance checks against provider contexts, pinned to one reviewed Prowler commit.
+- [inspec](/recon/reference/engines/inspec.md): CIS benchmarks against GCP projects with CINC Auditor, the licence-free build of Chef InSpec.
+- [subfinder](/recon/reference/engines/subfinder.md): Passive subdomain enumeration that finds new hostnames under the configured zones without touching them.
+- [dnsx](/recon/reference/engines/dnsx.md): DNS resolution and record enumeration — the A, AAAA and CNAME records that say where a host points.
+- [naabu](/recon/reference/engines/naabu.md): Port discovery — which ports each host actually has open, deliberately bounded for shared and CDN infrastructure.
+- [httpx](/recon/reference/engines/httpx.md): HTTP probing that supplies most of a target's observed state — status, title, server, technologies, TLS and redirects.
+- [tlsx](/recon/reference/engines/tlsx.md): TLS certificate and handshake probing — identity, validity, trust and negotiated parameters for each endpoint.
+- [katana](/recon/reference/engines/katana.md): A shallow, bounded web crawl that finds endpoints not linked from the root of a live origin.

@@ -1,0 +1,2253 @@
+---
+url: /recon/guide/index.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Introduction
+
+recon maintains an inventory of internet-facing hosts and cloud accounts, keeps it current with pluggable discovery engines, and scans a filtered selection of it. Its CLI, `reconctl`, and its HTTP API expose the same operations: `reconctl serve` publishes every command as REST with an OpenAPI description, and the bundled admin UI is built on that API.
+
+## Two directions of checking
+
+recon combines two complementary views of the same estate:
+
+- **Outside-in** — what an unauthenticated attacker actually sees. [nuclei](https://github.com/projectdiscovery/nuclei) templates check TLS, security headers, cookies, redirects, cloud metadata SSRF, public buckets, exposed control planes and known application endpoints. Trivy scans images, repositories and directories for vulnerabilities, secrets, misconfiguration and licences.
+- **Inside-out** — whether the account behind the endpoint is configured correctly. Prowler runs provider-native cloud checks, and CIS benchmarks run through [CINC Auditor](https://cinc.sh/start/auditor/), the licence-free build of Chef InSpec, reading the provider's own APIs with credentials.
+
+Findings from every engine land in one table, normalised to the [OCSF Detection Finding](https://schema.ocsf.io/1.5.0/classes/detection_finding) class (2004).
+
+## How the pieces fit
+
+| Piece             | What it holds                                                                                         | Where to read more                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| **Target**        | One host or cloud account, with a class, tags and curated metadata, plus machine-owned observed state | [Inventory](/recon/guide/inventory.md)                   |
+| **Zone**          | A DNS zone discovery enumerates when no explicit input is given                                       | [Discovery](/recon/guide/discovery.md)                   |
+| **Profile**       | An engine's configuration — what to run and how hard                                                  | [Profiles](/recon/guide/profiles.md)                     |
+| **Scan**          | One engine run over a selection of targets, with retained artifacts                                   | [Scanning](/recon/guide/scanning.md)                     |
+| **Resource**      | One thing a scan examined — bucket, firewall rule, image, endpoint — whatever the verdict             | [Resources](/recon/guide/resources.md)                   |
+| **Finding state** | The current status of one check against one resource: open, resolved, muted or manual                 | [Resources](/recon/guide/resources.md#open-and-resolved) |
+| **Mute rule**     | A finding nobody intends to act on, applied before results are recorded                               | [Muting findings](/recon/guide/muting.md)                |
+
+## Storage
+
+State lives in PostgreSQL. With no configuration, `reconctl` starts an embedded Postgres server in the user cache directory; point it at an external database with `--db-url` or `RECON_DB_URL`. Entity commands apply the declarative schema automatically. See [CLI reference](/recon/reference/cli.md#global-flags).
+
+## Where to go next
+
+- [Quick start](/recon/guide/quick-start.md) — add a target, scan it and triage its findings, in the UI or on the CLI.
+- [Development setup](/recon/guide/contributing.md) — build `reconctl` and the admin UI from source.
+- [Safety notes](/recon/guide/safety.md) — read before scanning anything you do not own outright.
+
+
+
+---
+url: /recon/guide/quick-start.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Quick start
+
+This walkthrough takes you from an empty inventory to a scanned target with its findings triaged. Every step can be done in the admin UI or with `reconctl`; pick a tab once and the rest of the page follows your choice.
+
+The screens below are redrawn from the admin app with sample data, so you can click through them here. Hostnames use `example.com`.
+
+## Before you start
+
+You need a running recon and the engines it will call. If you are building recon from source, follow [Development setup](/recon/guide/contributing.md) first.
+
+**UI**
+
+Start the server and open it in a browser:
+
+```bash
+reconctl serve
+```
+
+The UI is at `http://localhost:8280`. It talks to the same API the CLI uses, so anything you do in one shows up in the other.
+
+**CLI**
+
+Check which engines are installed and fetch the nuclei templates:
+
+```bash
+reconctl engine list --installed
+reconctl engine templates update
+```
+
+With no `--db-url` or `RECON_DB_URL`, `reconctl` starts an embedded Postgres, so there is nothing else to set up.
+
+:::warning
+Only scan hosts you own or are authorised to test. Stay on the `safe` profile until you have read [Safety notes](/recon/guide/safety.md).
+:::
+
+## 1. Add a target
+
+A target is one host or cloud scope. Its **class** says how exposed it is and decides which scans include it by default.
+
+**UI**
+
+
+Click **Add target**, enter `app.example.com`, choose class `non-prod` and profile `safe`, and save.
+
+**CLI**
+
+```bash
+reconctl target create host=app.example.com class=non-prod profiles=safe tags=app
+reconctl target get app.example.com
+```
+
+List fields such as `tags` and `profiles` take comma-separated values.
+
+See [Inventory and targets](/recon/guide/inventory.md) for classes, tags and the fields discovery owns.
+
+## 2. Discover what it exposes
+
+Discovery resolves DNS, finds open ports and probes HTTP, and writes what it saw onto the target. It also finds hosts you did not know about: they arrive as `unclassified`.
+
+**UI**
+
+On the **Inventory** tab, click **Discover targets** and choose the host or domain. When it finishes, filter by **unclassified** to review anything new.
+
+**CLI**
+
+```bash
+reconctl discover --host app.example.com
+reconctl discover --domain example.com          # whole domain, finds new hosts
+reconctl target list --class unclassified
+```
+
+## 3. Run a safe scan
+
+The `safe` nuclei profile checks TLS, headers, cookies, redirects and exposed services without fuzzing or brute force.
+
+**UI**
+
+Select the target on the **Inventory** tab and click **Scan**, then choose engine `nuclei` and profile `safe`. Progress streams into the page, and the run opens on the **Scans** tab when it finishes.
+
+
+Click a run on the left to see its findings.
+
+**CLI**
+
+```bash
+reconctl scan --host app.example.com --profile safe
+reconctl scan list --since 24h
+reconctl finding list --scan <run-id>
+```
+
+`scan` runs discovery first and stops if discovery fails. Add `--json` to any command for machine-readable output.
+
+See [Scanning](/recon/guide/scanning.md) for engines, artifacts and reports.
+
+## 4. See what is still open
+
+Findings are history: what one run reported. **Finding states** are the present: for each resource and check, whether the problem is still open, was fixed, or was accepted.
+
+**UI**
+
+**CLI**
+
+```bash
+reconctl finding-state list                       # open by default
+reconctl finding-state list --status resolved
+reconctl resource list --status failing
+```
+
+nuclei never reports passes, so its findings stay open with an ageing **last seen** rather than resolving. Prowler and InSpec do report passes. See [Resources and finding states](/recon/guide/resources.md).
+
+## 5. Accept a finding with a mute rule
+
+Some findings are understood and accepted. A mute rule drops them from future runs and marks their state `muted`, so they stop showing as open without looking clean.
+
+**UI**
+
+
+Click **What would this hide?** in the redrawn form above to see the preview step.
+
+**CLI**
+
+```bash
+reconctl mute create name=accepted-open-redirect templates=open-redirect engines=nuclei \
+    targets=app.example.com comment='Redirect target is allow-listed server-side'
+reconctl mute preview accepted-open-redirect
+```
+
+To mute from an existing finding instead, use `reconctl finding mute <finding-id>`.
+
+Preview every rule before relying on it: a muted finding is dropped, not marked, so the preview is the only way to see what a rule removes. See [Muting findings](/recon/guide/muting.md).
+
+## Next steps
+
+- [Compliance benchmarks](/recon/guide/compliance.md) — add a cloud project and run Prowler or CIS benchmarks against it.
+- [Syncing to Mission Control](/recon/guide/mission-control.md) — push current finding states as insights.
+- [CLI reference](/recon/reference/cli.md) — every command and filter.
+
+
+
+---
+url: /recon/guide/inventory.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Inventory and targets
+
+The inventory is the single source of truth for what recon discovers and scans. Each entry is a **target** with an immutable identity and one of two kinds:
+
+- **`host`** (the default) — something on the network with an address and ports, identified by its hostname or IP. Discovery, probes and endpoint-driven scans work on these.
+- **`provider-context`** — one explicitly configured scope for a provider scanner, such as a cloud account, project, organisation or repository, identified by its `id`. See [Compliance benchmarks](/recon/guide/compliance.md#cloud-scopes-as-targets).
+
+Kind says what a target is; [class](#target-classes) says how exposed it is. A provider context can be production or a sandbox exactly as a host can.
+
+## Curated and observed fields
+
+A target document carries two kinds of field:
+
+- **Curated** — owned by operators: `class`, `app`, `cluster`, `source`, `profiles`, `ports`, `tags`, `notes`, and `reason` (for deactivated targets).
+- **Machine-owned** — written by discovery and scanning: `observed`, `network`, `http`, `tech`, `tls`, and `scan`. These are read-only in the UI and must not be edited by hand.
+
+Discovery refreshes the observed sections and creates new identities as `unclassified` with the `safe` profile, so they are visible immediately without overwriting curated fields on targets that already exist. Clean scans update `last_scan` and `last_findings` on the same document.
+
+:::warning
+`reconctl target update` replaces the whole curated projection. Read the target first with `reconctl target get <host>` and carry forward every curated field you are not changing.
+:::
+
+## Target classes
+
+| Class          | Meaning                                                              | In default scan |
+| -------------- | -------------------------------------------------------------------- | :-------------: |
+| `public`       | Marketing and documentation sites; some proxy to third-party origins |       yes       |
+| `prod`         | Production applications and control-plane endpoints                  |   no (opt-in)   |
+| `non-prod`     | Beta, demo and sandbox environments                                  |       yes       |
+| `internal`     | Private endpoints reachable only over a private network              |        no       |
+| `unclassified` | Newly discovered identity awaiting review                            |    safe only    |
+| `deactivated`  | Retired but kept for subdomain-takeover coverage                     |  takeover only  |
+
+## Tags and selectors
+
+Every target carries free-form `tags` used for filtering and bulk selection. Discovery and scan accept a label selector over the inventory:
+
+```bash
+reconctl target list --class unclassified
+reconctl target list --kind provider-context
+reconctl scan --selector 'env=prod,tier in (frontend,api)' --profile safe
+```
+
+Explicit `--host`, `--domain` and `--cidr` inputs can be combined with each other, but not with `--selector` or other inventory filters.
+
+## Managing targets
+
+```bash
+reconctl target create host=api.example.com class=prod app=api profiles=safe ports=443 tags=api,prod
+reconctl target get api.example.com
+reconctl target update api.example.com class=prod app=api cluster=prod source=path/to/config \
+    profiles=safe ports=443 tags=api,prod notes='Production API'
+reconctl target import <path>
+```
+
+List fields take comma-separated values. A `deactivated` target needs a `reason`; every other class must omit it.
+
+## Classifying new targets
+
+When discovery surfaces `unclassified` hosts:
+
+1. Inspect the host with `reconctl target get <host>` and the discovery run with `reconctl discover get <run-id>` to see which engines observed it.
+2. Find its owner in the authoritative infrastructure configuration and record that path as `source`.
+3. Classify beta and demo hosts as `non-prod`, production apps and control planes as `prod`, private endpoints as `internal`, and marketing, documentation or third-party origins as `public` — the last with only the `safe` profile.
+4. Retire a host as `deactivated` only after confirming retirement in configuration, not because one discovery run missed it. Check current reachability with `reconctl ping <host>`.
+
+
+
+---
+url: /recon/guide/profiles.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Profiles
+
+A **profile** is an engine's configuration: which checks to run, how fast, and with which exclusions. Every engine ships at least one built-in profile, and `--profile` defaults to the engine's own default. Built-in profiles are seeded into the database on first use and are never overwritten, so an edited profile survives upgrades.
+
+```bash
+reconctl profile list
+reconctl profile list --engine nuclei
+reconctl profile get safe
+```
+
+Profiles can also be edited on the **Profiles** tab of the admin UI through a JSON Schema form derived from each engine's upstream CLI options. Saves are type-checked.
+
+## Built-in profiles
+
+| Engine                                                  | Default                 | Others                                                                                                        |
+| ------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [nuclei](/recon/reference/engines/nuclei.md#profiles)   | `safe`                  | `full`, the focused `static`, `dns`, `java`, `go`, `k8s`, `public` and `app`, and nuclei's community profiles |
+| [trivy](/recon/reference/engines/trivy.md#profiles)     | `image-vulnerabilities` | `image-full`, `repository-secrets`, `filesystem-misconfiguration`                                             |
+| [prowler](/recon/reference/engines/prowler.md#profiles) | `gcp-cis-5-0-gcp`       | One per compliance framework and provider                                                                     |
+| [inspec](/recon/reference/engines/inspec.md#profiles)   | `gcp-cis`               | —                                                                                                             |
+| Discovery engines                                       | `default` each          | —                                                                                                             |
+
+### safe and full
+
+nuclei's `safe` runs every non-intrusive template at severity low and above, rate-limited to 50 requests per second — safe against production. `full` adds DAST fuzzing (SQL injection, XSS, SSTI, path traversal) from the community `dast/` templates and **sends attack payloads**. A `full` scan of production, public or unclassified targets is refused unless the run passes `--confirm`.
+
+Templates tagged `dos`, `fuzz`, `bruteforce` or `intrusive` never run, whatever a profile says.
+
+## Overrides
+
+A run can override individual options without editing the profile:
+
+```bash
+reconctl scan --host app.example.com --override '{"rate-limit":20}'
+reconctl discover --host app.example.com --override '{"naabu":{"top-ports":"1000"}}'
+```
+
+`null` removes a key the profile sets. The run's artifact directory keeps `config.json` — the profile with that run's overrides already applied — so the exact configuration of any past run is recoverable.
+
+## Attributable traffic
+
+To make scan traffic identifiable in access logs, set request headers on the nuclei profile:
+
+```json
+{ "header": ["User-Agent: example-security-scan/nuclei", "X-Security-Scan: nuclei-safe"] }
+```
+
+The Taskfile's own nuclei configurations, `config/safe.yaml` and `config/full.yaml` used by `task scan:*`, already send a `User-Agent` and an `X-Flanksource-Scan` header. They are separate from the database profiles above.
+
+
+
+---
+url: /recon/guide/resources.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Resources and finding states
+
+A **resource** is one thing a scan examined — a bucket, a firewall rule, a container image, an endpoint — recorded whatever the verdict.
+
+Recording passes is the point. A Prowler report of 190 check results may describe 94 distinct resources, and only the 40 or so that failed would otherwise leave any trace. Without resources, "is this bucket clean?" has no answer: a clean resource and one nobody ever examined look the same.
+
+```bash
+reconctl resource list --provider gcp
+reconctl resource list --account example-project --service storage
+reconctl resource list --type '!*/Bucket'          # everything except buckets
+reconctl resource list --status unchecked          # nothing has reported a verdict
+reconctl resource get gcp/example-project/router-1
+reconctl finding list --resource <id>              # the evidence behind one resource
+```
+
+## Identity
+
+A resource is identified by `(provider, account, uid)`.
+
+- The **account** is part of the key because a uid is not unique without it — `default` is a VPC in every project.
+- The **type** is not part of the key, because Prowler types an account's own pseudo-resources with whichever service each check belongs to, which would split one project into several rows.
+
+Resources are never deleted. When a run that covered the same account, checks and resource types no longer sees one, it is marked `absent` and the UI shows **last seen**. Whether it was decommissioned or an API call failed is a judgement recon does not make.
+
+## Open and resolved
+
+Because passing checks are recorded, recon can say which findings a later run **fixed**. `finding_states` holds one row per (resource, engine, check) with its current status:
+
+| Status     | Meaning                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------ |
+| `open`     | The check failed the last time it ran                                                                  |
+| `resolved` | `passed` (it ran again and passed), `resource-absent`, or `not-reported`                               |
+| `muted`    | A rule accepts it, naming the rule — an accepted problem is visibly accepted rather than looking clean |
+| `manual`   | The verdict is a human's to make                                                                       |
+
+```bash
+reconctl finding-state list --status open
+```
+
+### When silence counts
+
+Only `passed` is a fact. `resource-absent` and `not-reported` are inferences from a covering run's silence, and a run may only draw them when it **finished** and its engine **reports passes**:
+
+- **Prowler, InSpec and Scorecard** report passes, so their findings resolve.
+- **nuclei, Trivy and OSV-Scanner** do not — a template that matched nothing did not pass — so their findings stay open with an ageing **last seen** rather than quietly resolving.
+
+A cancelled or failed run resolves nothing from silence, but the passes it did record still count: cutting a run short truncates what it said; it does not falsify it.
+
+### One vulnerability, several engines
+
+Finding states keep engines apart, so a CVE that trivy and osv-scanner both report is two states. `vulnerability` merges them:
+
+```bash
+reconctl vulnerability list --target acme-api
+```
+
+States on one resource are the same vulnerability when they share any id: a CVE, GHSA or OSV id, directly or through another engine that knows both. The merged row has the worst severity, the earliest first seen, every engine and package, and an id that does not change when another engine starts reporting it.
+
+It is **open** while the latest finished run of any engine that found it still reports it. trivy and osv-scanner report no passes, so their own states never resolve; here a later run of the same profile that no longer reports the advisory counts as an answer. A mute on any of the states mutes the vulnerability.
+
+## Mission Control identity
+
+Each resource carries the identity Mission Control's catalog would hold the same thing under — `configType` (for example `GCP::Bucket`) and `externalIds` — generated from config-db's conventions by `hack/gen-configdb-identity`, which has a `--check` drift mode. recon only ever resolves against these; it never creates config items. Where a provider has no mapping the fields are empty and resolution falls back to the scope ladder described in [Mission Control](/recon/guide/mission-control.md).
+
+
+
+---
+url: /recon/guide/discovery.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Discovery
+
+Discovery keeps the inventory current. It resolves names, finds open ports and probes HTTP services, then writes what it saw into the machine-owned sections of each target. Identities it has not seen before are created as `unclassified` with the `safe` profile.
+
+## Running discovery
+
+```bash
+reconctl discover                                          # every configured zone
+reconctl discover --domain example.com --profile default
+reconctl discover --host api.example.com --cidr 192.0.2.0/24
+reconctl discover --selector 'env=prod,tier in (frontend,api)'
+reconctl discover list
+reconctl discover get <run-id>
+```
+
+- With no input, discovery enumerates the configured zones (`reconctl zone list`).
+- `--host`, `--domain` and `--cidr` can be combined, but not with `--selector` or other inventory filters.
+- Cloud-scope targets (`kind: provider-context`) have no address or ports, so discovery and liveness probes skip them.
+
+## Engines
+
+| Engine      | What it does                                                                   |
+| ----------- | ------------------------------------------------------------------------------ |
+| `subfinder` | Passive subdomain enumeration from public sources, without touching the target |
+| `dnsx`      | DNS resolution and record enumeration                                          |
+| `naabu`     | Port scanning — which ports a host actually has open                           |
+| `httpx`     | HTTP probing — status, title, server, technologies and TLS for each endpoint   |
+| `tlsx`      | TLS certificate and configuration probing                                      |
+| `katana`    | Web crawling — endpoints not linked from the root                              |
+
+```bash
+reconctl engine list --kind discovery
+```
+
+If an engine is not installed, discovery runs with reduced coverage; check `engine list` before relying on a result.
+
+## Liveness
+
+```bash
+reconctl ping api.example.com
+```
+
+`ping` checks current HTTP reachability of a target without running a scan. Use it before deactivating a host that disappeared from a discovery run.
+
+## Drift
+
+Absence from one discovery run is not proof a host is retired. Confirm retirement in the authoritative infrastructure configuration, then set `class=deactivated` with a `reason`. Deactivated targets stay in the inventory for subdomain-takeover coverage — a dangling CNAME is exactly the risk a retired host leaves behind.
+
+
+
+---
+url: /recon/guide/scanning.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Scanning
+
+A scan runs one engine over a selection of the inventory with one profile.
+
+```bash
+reconctl scan --host api.example.com --profile safe
+reconctl scan --selector 'env=prod' --profile safe
+reconctl scan --engine prowler --id gcp-prod
+reconctl scan list
+reconctl scan get <run-id>
+```
+
+With no input, a scan targets the whole inventory. A scan with an endpoint-driven engine completes discovery first and stops if discovery fails. A compliance scan skips discovery — a cloud scope has no network address — and refuses network inputs for the same reason; see [Compliance benchmarks](/recon/guide/compliance.md#selecting-what-to-audit).
+
+`reconctl scan --no-mutes` runs with every [mute rule](/recon/guide/muting.md) ignored.
+
+## Engines
+
+| Engine                                         | Targets                                                            | Checks                                                  |
+| ---------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------- |
+| [nuclei](/recon/reference/engines/nuclei.md)   | Endpoints of `host` targets, after discovery                       | Template-driven HTTP, DNS, TLS and TCP checks           |
+| [trivy](/recon/reference/engines/trivy.md)     | Provider contexts: container images, git repositories, directories | Vulnerabilities, secrets, misconfiguration and licences |
+| [prowler](/recon/reference/engines/prowler.md) | Provider contexts: cloud accounts and other provider scopes        | Provider-native security and compliance checks          |
+| [inspec](/recon/reference/engines/inspec.md)   | GCP projects listed on `gcp` provider contexts                     | Credentialed CIS benchmarks                             |
+
+Each engine's page lists its profiles, options, outputs and how mute rules apply to it; the [Engines overview](/recon/reference/engines.md) compares them.
+
+## Custom nuclei templates
+
+The repository carries its own templates under `templates/`:
+
+| Directory    | Covers                                                                  |
+| ------------ | ----------------------------------------------------------------------- |
+| `baseline/`  | TLS, security headers, cookie flags and HTTPS redirects                 |
+| `cloud/`     | Cloud metadata SSRF, public buckets, exposed Kubernetes API and kubelet |
+| `apps/`      | Endpoints of known applications and proxies                             |
+| `workflows/` | The baseline workflow tying the above together                          |
+
+```bash
+task templates:validate     # nuclei -validate over templates/
+task templates:list         # which custom templates would run
+```
+
+## Run artifacts
+
+Every run keeps its own directory under `results/<engine>/<date>/<run>/`:
+
+| File             | Contents                                                                   |
+| ---------------- | -------------------------------------------------------------------------- |
+| `targets.txt`    | The endpoint list the selector resolved to                                 |
+| `findings.jsonl` | The engine's own output, in the engine's own format                        |
+| `config.json`    | The effective configuration — the profile with the run's overrides applied |
+| `scan.json`      | The run's terminal record                                                  |
+| `output.log`     | The engine log                                                             |
+| `mutes.json`     | Which mute rule removed which output line                                  |
+
+The **Scans** tab links to every file in a run's directory, and the API serves them at `GET /api/scan/{id}/files`. A per-run report is available as HTML or PDF at `GET /api/scan/{id}/report.html` and `report.pdf`.
+
+:::danger
+`results/` describes live infrastructure and is gitignored. Never commit it.
+:::
+
+## Findings
+
+Findings from every engine are stored as [OCSF Detection Findings](https://schema.ocsf.io/1.5.0/classes/detection_finding) (class 2004):
+
+```bash
+reconctl finding list
+reconctl finding list --resource <id>
+reconctl finding-group list
+```
+
+The **Scans** tab groups a run's findings by result type with the affected domains on each group header, and can regroup by severity, domain or none. Expanding a finding shows remediation, references, a reproduce `curl` command and the raw request. The **Execution** tab shows what the run put on the wire — requests, responses, bytes, and breakdowns by status code, protocol, error kind and detected WAF.
+
+## Taskfile shortcuts
+
+The Taskfile keeps focused nuclei scans that do not go through the inventory database:
+
+```bash
+task scan:safe GROUP=non-prod
+task scan:full GROUP=non-prod                 # DAST; prod/public need CONFIRM=yes
+task scan:tls GROUP=public
+task scan:headers
+task scan:takeover                            # all known + deactivated hosts
+task scan:cloud
+task report                                   # markdown summary of the latest result
+```
+
+
+
+---
+url: /recon/guide/compliance.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Compliance benchmarks
+
+Where nuclei asks what an unauthenticated attacker can see, compliance engines ask whether the account behind it is configured correctly, by reading the provider's own APIs with credentials.
+
+## Cloud scopes as targets
+
+A cloud account, project, organisation or repository is an inventory target like any other — classified, tagged and filterable — with `kind: provider-context` instead of `host`. It has no address and no ports, so discovery, liveness probes and endpoint-driven scans skip it.
+
+A provider-context target carries:
+
+| Field            | Meaning                                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- |
+| `id`             | Stable identity, required, used to select it with `--id`                                                      |
+| `provider`       | The provider, such as `gcp`                                                                                   |
+| `credentialMode` | `ambient` uses the credentials already in the environment; `configured` uses credentials stored on the target |
+| `arguments`      | Provider-native, non-secret scope arguments, validated by the provider's generated schema                     |
+| `credentials`    | For `configured` mode: environment variables and connections. Secret values are write-only and never returned |
+
+A provider-context cannot have a `host` or `ports`, and a `host` target cannot have any of the fields above.
+
+```bash
+reconctl target create kind=provider-context id=gcp-prod provider=gcp credentialMode=ambient \
+    class=prod tags=gcp,prod 'arguments={"project-ids":["example-project"]}'
+reconctl target list --kind provider-context
+```
+
+`arguments` takes a JSON object on the CLI. The Inventory tab's edit form is driven by the same schema and is the easiest way to fill it in for a provider.
+
+## Selecting what to audit
+
+Compliance scans skip network discovery and go straight to the inventory records. Select provider contexts with `--id` or an inventory filter such as `--selector`, `--class` or `--provider`:
+
+- **Prowler** audits every provider context whose provider matches the profile's. `--host`, `--domain` and `--cidr` name network inputs and are refused.
+- **InSpec** audits GCP projects: each id in the `project-ids` argument of a `gcp` provider context is one account. `--domain` and `--cidr` are refused.
+- **Trivy** scans provider contexts too — container images, git repositories and directories rather than cloud accounts. See [trivy](/recon/reference/engines/trivy.md).
+
+```bash
+reconctl scan --engine prowler --id gcp-prod
+reconctl scan --engine prowler --class prod
+reconctl scan --engine inspec --id gcp-prod
+```
+
+## InSpec (CIS benchmarks)
+
+recon runs CIS benchmarks with [CINC Auditor](https://cinc.sh/start/auditor/), the licence-free build of Chef InSpec.
+
+```bash
+reconctl engine install inspec           # system-wide; prompts for sudo
+reconctl scan --engine inspec --id gcp-prod
+```
+
+Full options and profile details are in the [inspec reference](/recon/reference/engines/inspec.md).
+
+`cinc-auditor` installs to `/opt/cinc-auditor` and needs sudo. That is inherent to the package: an omnibus build links that prefix into its interpreter's library paths and `$LOAD_PATH`, so a copy unpacked into `.bin/` cannot run.
+
+The `gcp-cis` profile pins the [GCP CIS 4.0 benchmark](https://github.com/GoogleCloudPlatform/inspec-gcp-cis-benchmark) to a commit. Its tagged releases are years behind the default branch, so a tag would pin a benchmark several major versions out of date.
+
+### Authentication
+
+Authentication uses Application Default Credentials:
+
+```bash
+gcloud auth application-default login
+```
+
+recon passes the project id and never handles the credentials itself.
+
+### What is recorded
+
+Only failed and errored controls become findings — a benchmark produces a few hundred results, most of which pass. Passes are still recorded on the [resources](/recon/guide/resources.md) they cover, so they resolve earlier failures. The complete report, passes included, is retained per account as `inspec-<project>.json` in the run's artifact directory.
+
+## Prowler
+
+Prowler's provider, compliance and check metadata is pinned as a shallow Git submodule at `third_party/prowler`. Initialise it after cloning:
+
+```bash
+git submodule update --init --depth 1 third_party/prowler
+```
+
+The matching CLI is built from the same upstream commit. Install it with `pipx` and a Python 3.10–3.13 interpreter:
+
+```bash
+pipx install "git+https://github.com/prowler-cloud/prowler.git@<pinned-commit>"
+prowler --version
+```
+
+recon does not install Prowler itself — it must be on `PATH`. `reconctl engine get prowler` prints the exact install command with the pinned commit filled in. Use `pipx install --force` to replace an existing install.
+
+When updating Prowler, move the submodule gitlink and the `pipx` install specification to the same reviewed commit, then regenerate and verify the derived check catalogue. The upstream version, gitlink and generated catalogue must stay in sync.
+
+Providers, credentials and profiles are in the [prowler reference](/recon/reference/engines/prowler.md).
+
+
+
+---
+url: /recon/guide/muting.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Muting findings
+
+A **mute rule** records a finding nobody intends to act on. Rules are stored in the database and edited on the **Mutes** tab, on the CLI, or over the API.
+
+```bash
+reconctl mute create name=accepted-open-redirect templates=open-redirect engines=nuclei \
+    comment='test fixture host'
+reconctl mute list
+reconctl mute preview accepted-open-redirect
+```
+
+## Selecting findings
+
+A rule selects on any combination of:
+
+| Field       | Selects by                    |
+| ----------- | ----------------------------- |
+| `templates` | The check                     |
+| `resources` | The thing the evidence names  |
+| `tags`      | Finding tags                  |
+| `severity`  | Severity                      |
+| `targets`   | A selector over the inventory |
+
+Rows are ANDed and the values within a row are ORed. A row left empty is not part of the rule.
+
+`engines` says which engines the rule is considered for and selects no finding on its own. A rule carrying only an engine is refused, as is a rule that selects nothing at all — that would mute everything.
+
+## CEL expressions
+
+`expr` narrows the rows above with a [CEL](https://github.com/google/cel-spec) expression over a single `finding` variable, holding the finding exactly as the API renders it: an [OCSF Detection Finding](https://schema.ocsf.io/1.5.0/classes/detection_finding). The attribute names are the schema's own.
+
+```bash
+reconctl mute create name=logs-buckets templates=gcp/bucket_public \
+    'expr=finding.resources[0].uid.startsWith("logs-")'
+```
+
+Commonly useful paths:
+
+| Path                                                                   | Holds                                                                |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `finding.finding_info.title` / `.desc`                                 | Title and description                                                |
+| `finding.cloud.provider`                                               | Cloud provider                                                       |
+| `finding.cloud.account.uid`                                            | Account id                                                           |
+| `finding.severity_id`                                                  | OCSF severity — 5 critical, 4 high, 3 medium, 2 low, 1 informational |
+| `finding.status_code`                                                  | The engine's own status                                              |
+| `finding.vulnerabilities[0].cve.uid`                                   | CVE id                                                               |
+| `finding.checkId`, `finding.host`, `finding.matchedAt`, `finding.tags` | recon's own identity fields                                          |
+| `finding.unmapped`                                                     | Whatever the engine reported that OCSF has no name for               |
+
+A path the schema does not define is rejected when the rule is saved, so a typo is a validation error rather than a rule that silently mutes nothing. `finding.unmapped` is deliberately unchecked: a path into it evaluates to null on an engine that does not carry it.
+
+:::tip
+On the CLI an argument containing `==` is read as a query parameter. Escape it as `\=\=`:
+
+```bash
+reconctl mute create name=high-only 'expr=finding.severity_id \=\= 4' templates=example-check
+```
+
+The API and the Mutes tab take the expression verbatim.
+:::
+
+## How a rule is applied
+
+Where the engine can express the same exclusion natively, the **check is never run** — nuclei's `exclude-id`, `exclude-tags` and `exclude-severity`, Prowler's `excluded-checks`, or a generated `.trivyignore` for Trivy. That only happens when the rule names exactly one row and scopes no targets or resources: engine exclusions are a union while a rule is an intersection, so approximating one would suppress findings the rule does not cover.
+
+Everything else — every rule with an expression, and every rule InSpec sees, since it has no exclusion mechanism — is applied to the results.
+
+## What muting records
+
+**A muted finding is not recorded as historical evidence.** It is dropped before the run is written, so it does not appear in historical findings, counts or reports. Its current [finding state](/recon/guide/resources.md#open-and-resolved) is recorded as `muted`, so syncing current posture silences the matching Mission Control insight.
+
+The artifact directory still explains itself without the database: the engine's `findings.jsonl` holds every line it produced, and `mutes.json` says which rule removed which line. The runs list shows `N muted` alongside the finding count.
+
+## Previewing reach
+
+Because muting drops rather than marks, `reconctl mute preview <name>` — the **What would this hide?** button on the Mutes tab — is the way to check a rule before trusting it. It reports what the rule would have removed from runs that already finished.
+
+
+
+---
+url: /recon/guide/mission-control.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Syncing to Mission Control
+
+Resources and current finding states can be synced to Mission Control, where each resource and check pair becomes one stable **insight** (`config_analysis`) attached to the config item it is about.
+
+```bash
+faro auth login --server https://mission-control.example.com
+reconctl finding sync --status open --dry-run
+reconctl finding sync --status open
+reconctl resource sync --provider gcp --account example-project --dry-run
+```
+
+## Credentials
+
+The credential is faro's — there is no server or token flag, and `--context` picks between configured servers. The endpoint requires the `agent-push` permission, which Mission Control grants to the `admin` and `agent` roles only. `faro whoami` shows what the current context holds.
+
+## Resolving config items
+
+Each state is resolved against the catalog rather than given a config item of recon's own. The ladder, in order:
+
+1. The resource's typed `externalIds`
+2. Its parent account's typed identity
+3. The target's cluster
+4. The target itself
+
+A state that only matches one of the scope rungs is **rolled up** — recorded against the cluster or account containing it. A state that matches nothing is reported, not synced. One that matches several items is offered as a choice rather than guessed: an insight attached to the wrong resource is worse than one that is missing and accounted for.
+
+`--dry-run` reports the same coverage a real sync would achieve.
+
+## Status filters
+
+Finding sync defaults to `open` and `manual` states. `--status resolved` and `--status muted` include lifecycle updates, so fixed and accepted findings close their insights. `--unresolved=error` refuses to push anything unless every selected state resolves.
+
+## Identities more than one config item carries
+
+A rung that matches several config items is not a miss — the identity is right, and the catalog holds several things wearing it, which is what a second scrape of the same estate produces. Nothing is attached by rule in that case: the preflight reports the identity, every config item that carried it, and the root item containing them.
+
+```text
+reconctl finding sync --status open --dry-run
+# workload-prod-eu-02 — 412 states (web-1, web-2, …)
+#     eb6a8af6-…  workload-prod-eu-02  GCP::Project
+#     03525cee-…  workload-prod-eu-02  Kubernetes::Cluster
+#     9f0c1d22-…  acme-root            GCP::Organization  [contains the matches]  [root]
+#     choose with --config workload-prod-eu-02=<config-id>
+```
+
+```bash
+reconctl finding sync --status open --config workload-prod-eu-02=<config-id>
+```
+
+A sync that pushes writes the choice onto every resource it decided (`resources.config_id`), so the question is asked once. Later syncs attach those resources straight to the chosen item without walking the ladder. A re-scan never clears the choice — only another choice, or `--repin`, which ignores what is remembered and resolves everything from the catalog again. A chosen config item that has since been deleted upstream is reported as unresolved rather than pushed against a dangling id.
+
+## Following a sync
+
+A sync spends its time in the catalog, one lookup per distinct identity, so it runs as a task. `reconctl` draws a progress bar and running tally, and the browser follows the same run through `/api/v1/tasks`. A run that left states unresolved or undecided finishes as a warning rather than clean.
+
+Syncing twice does not duplicate: an insight's identity is derived from the config item, the resource's provider, scope and uid, the engine and the check id, so later runs update the same row and its `first_observed` survives.
+
+The Resources and Findings tabs expose a preview-first **Sync insights** action, where each undecided identity is a choice and the projected count updates as choices are made. The API exposes `POST /api/v1/resource/sync` and `POST /api/v1/finding/sync`.
+
+
+
+---
+url: /recon/guide/admin-app.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Admin app
+
+`reconctl serve` serves a React admin UI and the REST API on the same port (default `8280`).
+
+```bash
+reconctl serve
+reconctl serve --host 0.0.0.0 --port 8040
+reconctl serve --dev          # proxy a Vite dev server for UI development
+```
+
+`--dev` serves the interface from a Vite dev server on a free port instead of the embedded build, so source changes appear without rebuilding. The Procfile's `dev` entry runs exactly that.
+
+## Tabs
+
+### Inventory
+
+Filter and bulk-edit targets by kind and class, or open `/inventory/:host` for a preview-first detail page. Edit mode is driven by the target JSON Schema; host identity and machine-owned observation fields remain read-only.
+
+**Discover targets** runs NS and MX resolution, subfinder, Naabu and httpx. Newly observed identities are added as `unclassified` with the `safe` profile.
+
+### Scans
+
+Browse every run with a per-run severity breakdown and drill into its findings, grouped by result type with the affected domains on each group header. Expand a finding for remediation, references, a reproduce `curl` command and the raw request.
+
+The **Execution** tab adds what the run put on the wire — requests, responses, bytes, and breakdowns by status code, protocol, error kind and detected WAF — alongside a link to every file in the run's artifact directory.
+
+### Resources
+
+Every resource any scan has examined, with its current finding states. Includes the preview-first **Sync insights** action described in [Mission Control](/recon/guide/mission-control.md).
+
+### Profiles
+
+Edit the Nuclei, Naabu and httpx profiles through a JSON Schema form backed by the upstream CLI options. Saves are type-checked.
+
+### Mutes
+
+The findings that have been accepted, and what each rule covers. The form refuses a rule that would match everything, and **What would this hide?** reports what a rule would have removed from runs that already finished. See [Muting findings](/recon/guide/muting.md).
+
+## Developing the UI
+
+The UI lives in `app/` and is a separate pnpm package:
+
+```bash
+task app:install
+task app:dev       # Vite at localhost:5280
+task app:test
+task app:lint
+task app:build     # embedded into reconctl by make build
+```
+
+
+
+---
+url: /recon/guide/safety.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Safety notes
+
+:::danger
+Only scan infrastructure you own or are explicitly authorised to test. The `full` profile sends malicious payloads.
+:::
+
+- **Use `safe` against production.** It excludes fuzzing, DAST, brute force and denial-of-service templates and is rate-limited. `reconctl scan` refuses an intrusive configuration against production, public or unclassified targets unless it is given `--confirm`, and `task scan:full` refuses `prod`, `public` or `all` without `CONFIRM=yes`.
+- **Never fuzz third-party origins.** Sites that proxy to a third-party host carry `profiles: [safe]` only.
+- **Scan internal targets from outside.** `internal` endpoints should be reachable only over the private network. Scanning them is only meaningful from outside it — to confirm they stay private. A hit on a check such as `k8s-api-anonymous` from a machine already inside the network is expected, not a finding.
+- **Never commit `results/`.** Scan output describes live infrastructure. It is gitignored for that reason.
+- **Never hand-edit `.gen/`.** Rendered target lists are derived from the inventory; regenerate them with `task targets:render`.
+- **Confirm the database before writing.** `reconctl` uses `RECON_DB_URL`, `--db-url`, or the embedded server. Check which one a session selects before changing production inventory.
+- **Make scan traffic attributable.** The Taskfile's nuclei configurations send a recognisable `User-Agent` and `X-Flanksource-Scan` header. For `reconctl` scans, set `header` on the nuclei profile so scans can be told apart from real attacks in access logs; see [Profiles](/recon/guide/profiles.md#attributable-traffic).
+
+
+
+---
+url: /recon/guide/contributing.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Development setup
+
+This page is for working on recon itself. To use a running recon, start with the [Quick start](/recon/guide/quick-start.md).
+
+## Prerequisites
+
+- Go (see `go.mod` for the version)
+- [Task](https://taskfile.dev) — the repository's commands are defined in `Taskfile.yaml`
+- Node.js and pnpm for the admin UI and these docs
+- `jq` and `rg`, used by the report and helper scripts
+
+Check what is present and what is missing:
+
+```bash
+task tools:check
+```
+
+It fails with install commands for any required tool, and reports the optional discovery tools and the community nuclei templates separately.
+
+## Build and install
+
+```bash
+task build      # builds .bin/reconctl
+task install    # go install into GOBIN, or GOPATH/bin when GOBIN is unset
+```
+
+`make build` builds both `reconctl` and the admin UI.
+
+## Install engines
+
+Engine binaries are provisioned into `.bin/` (override with `--bin-dir`). nuclei is linked into `reconctl` itself, so it needs only its template corpus — without one every scan matches nothing, which reads as a clean run rather than a broken install.
+
+```bash
+reconctl engine list
+reconctl engine install                   # every engine, or name them: httpx naabu subfinder dnsx
+reconctl engine templates update          # nuclei template corpus
+reconctl doctor                           # check all local engine installations
+```
+
+Engines already resolvable are skipped unless `--force` is given.
+
+`inspec` installs system-wide and prompts for sudo; see [Compliance benchmarks](/recon/guide/compliance.md). Prowler is installed with `pipx` from a pinned commit; see [Prowler](/recon/guide/compliance.md#prowler).
+
+## Run the server against source
+
+```bash
+reconctl serve              # embedded UI and API on http://localhost:8280
+reconctl serve --dev        # proxy a Vite dev server so UI changes reload live
+```
+
+The Procfile's `dev` entry runs `serve --dev`. See [Admin app](/recon/guide/admin-app.md#developing-the-ui) for the UI's own test and lint tasks.
+
+## Work on these docs
+
+```bash
+task docs:install
+task docs:dev       # live-reloading Rspress dev server
+task docs:build     # static site in docs/doc_build
+```
+
+Pages live in `docs/content`. The redrawn UI screens in the Quick start are React components in `docs/components/demos`, built from `@flanksource/clicky-ui` and mounted in a shadow root so the admin app's styles do not mix with the docs theme. Their sample data is in `docs/components/demos/fixtures.ts`; keep its field names aligned with the API types in `app/src`.
+
+The Docs workflow builds the site for `/recon/`, updates the `gh-pages` branch, and deploys to GitHub Pages. Set the repository's Pages source to **GitHub Actions** before the first deployment.
+
+
+
+---
+url: /recon/reference/index.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Reference
+
+`reconctl` is generated from one set of entities, so the CLI and the HTTP API expose the same operations with the same names and filters.
+
+- [CLI](/recon/reference/cli.md) — every command, its verbs and the global flags.
+- [HTTP API](/recon/reference/http-api.md) — the REST surface `reconctl serve` publishes, and its OpenAPI description.
+- [Engines](/recon/reference/engines.md) — an overview of every discovery and scan engine, with a page per engine covering targets, install, profiles, options, outputs and muting.
+
+The authoritative help for any command is `reconctl <command> --help`; the authoritative API description is `GET /api/openapi.json` on a running server.
+
+
+
+---
+url: /recon/reference/cli.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# CLI
+
+```bash
+reconctl <command> [verb] [arguments] [flags]
+```
+
+Most commands are generated from registered entities and share the same verbs. A handful — serving, probing, the database itself and engine provisioning — are hand-written and are not exposed over HTTP.
+
+## Global flags
+
+| Flag         | Default              | Meaning                                              |
+| ------------ | -------------------- | ---------------------------------------------------- |
+| `--db-url`   | embedded server      | External Postgres DSN. Also read from `RECON_DB_URL` |
+| `--data-dir` | user cache directory | Where the embedded Postgres cluster lives            |
+| `--bin-dir`  | `.bin`               | Where engine binaries are provisioned                |
+| `--root`     | `.`                  | Working root for engine inputs and artifacts         |
+| `--json`     |                      | Machine-readable output                              |
+
+Entity commands open the database and apply the schema automatically. `engine`, `ping`, `serve`, `migrate` and `db` do not open it for you.
+
+## Argument conventions
+
+- **Create and update** take `key=value` arguments: `reconctl target create host=api.example.com class=prod`.
+- **List fields** take comma-separated values: `tags=api,prod`.
+- **Arguments containing `==`** are read as query parameters; escape them as `\=\=`.
+- **Negation** — filters documented with "prefix ! to exclude" accept `!value`, for example `--type '!*/Bucket'`.
+- **Times** accept RFC 3339 or a duration such as `24h`.
+
+## Entity commands
+
+| Command         | Verbs                                        | Purpose                                                                          |
+| --------------- | -------------------------------------------- | -------------------------------------------------------------------------------- |
+| `zone`          | list, get, create, delete                    | DNS zones that discovery enumerates by default                                   |
+| `target`        | list, get, create, update, delete, import    | The inventory of hosts and provider contexts                                     |
+| `discover`      | _(run)_, list, get                           | Run discovery, or browse discovery history                                       |
+| `probe`         | _(run)_, list, get                           | Probe inventory targets and refresh their liveness                               |
+| `scan`          | _(run)_, list, get                           | Discover targets, then scan them; or browse scan history                         |
+| `finding`       | list, get, sync, mute                        | Historical findings; sync current states to Mission Control; mute from a finding |
+| `finding-state` | list                                         | Current status per resource and check — defaults to `open`                       |
+| `finding-group` | list                                         | Current states grouped by check — defaults to `open`                             |
+| `resource`      | list, get, config, unlink-config, sync, mute | Everything a scan examined                                                       |
+| `mute`          | list, get, create, update, delete, preview   | Mute rules                                                                       |
+| `profile`       | list, get, create, update, delete            | Engine profiles                                                                  |
+| `engine`        | list, get, install, templates update         | Engine catalogue and provisioning                                                |
+| `template`      | list, get                                    | Check catalogues read from installed engines                                     |
+| `connection`    | list                                         | Connection references used by provider credentials                               |
+
+_(run)_ means the command runs the operation when called without a verb: `reconctl scan --host api.example.com` starts a scan; `reconctl scan list` lists them.
+
+### target
+
+```bash
+reconctl target list --class unclassified --tags '!retired'
+reconctl target list --live --last-seen 168h
+reconctl target get api.example.com
+reconctl target create host=api.example.com class=prod profiles=safe ports=443 tags=api
+reconctl target update api.example.com class=prod app=api profiles=safe ports=443 tags=api
+reconctl target delete api.example.com
+reconctl target import <path>
+```
+
+Filters: `--selector`, `--id`, `--kind`, `--provider`, `--class`, `--tags`, `--profiles`, `--hosts`, `--ports`, `--status`, `--last-seen`, `--live`, `--failure`.
+
+`update` replaces the full curated projection; see [Inventory](/recon/guide/inventory.md#curated-and-observed-fields).
+
+### discover
+
+```bash
+reconctl discover
+reconctl discover --domain example.com --profile default
+reconctl discover --host api.example.com --cidr 192.0.2.0/24
+reconctl discover --selector 'env=prod'
+reconctl discover list --since 24h
+reconctl discover get <run-id>
+```
+
+`list` filters: `--chain` (`full`, `targeted`, `explicit`), `--since`, `--limit`.
+
+### scan
+
+```bash
+reconctl scan --host api.example.com --profile safe
+reconctl scan --selector 'env=prod' --profile safe
+reconctl scan --engine prowler --id gcp-prod
+reconctl scan --no-mutes
+reconctl scan list --engine nuclei --phase failed --since 24h
+reconctl scan get <run-id>
+```
+
+`list` filters: `--engine`, `--profile`, `--phase` (`idle`, `queued`, `running`, `done`, `failed`, `cancelled`), `--severity`, `--since`, `--limit`.
+
+### finding, finding-state, finding-group
+
+```bash
+reconctl finding list --scan <run-id>
+reconctl finding list --resource <id>
+reconctl finding-state list --status open,manual --severity critical,high
+reconctl finding-group list --engine prowler
+reconctl finding sync --status open --dry-run
+reconctl finding sync --status open --config <identity>=<config-id>
+```
+
+State filters: `--resource`, `--provider`, `--account`, `--kind`, `--type`, `--service`, `--region`, `--target`, `--engine`, `--tag`, `--label`, `--state`, `--check`, `--status`, `--severity`, `--search`, `--sort`, `--order`, `--limit`, `--offset`.
+
+Finding filters: `--scan`, `--target`, `--severity`, `--host`, `--template`, `--tag`, `--resource`, `--search`, `--sort`, `--order`, `--limit` (default 500), `--offset`.
+
+Sync flags, in addition to the state filters: `--dry-run`, `--unresolved` (`report` or `error`), `--config identity=config-id`, `--repin`, `--context` (default: the current faro context), `--agent` (default `recon`). See [Mission Control](/recon/guide/mission-control.md).
+
+### resource
+
+```bash
+reconctl resource list --provider gcp --status failing
+reconctl resource list --kind artifact --sort last-seen --order desc
+reconctl resource get <provider>/<account>/<uid>
+reconctl resource config <id>
+reconctl resource unlink-config <id>
+reconctl resource sync --provider gcp --account example-project --dry-run
+reconctl resource mute <id>
+```
+
+Filters: `--id`, `--provider`, `--account`, `--kind` (`account`, `cloud-resource`, `artifact`, `endpoint`), `--type`, `--service`, `--region`, `--target`, `--engine`, `--tag`, `--label`, `--state` (`present`, `absent`), `--severity`, `--status` (`failing`, `clean`, `unchecked`), `--search`, `--since`, `--first-seen`, `--last-seen`, `--sort`, `--order`, `--limit`, `--offset`.
+
+### mute
+
+```bash
+reconctl mute create name=<name> templates=<check> engines=nuclei comment='why'
+reconctl mute list
+reconctl mute preview <name>
+reconctl mute update <name> severity=low
+reconctl mute delete <name>
+```
+
+See [Muting findings](/recon/guide/muting.md).
+
+### profile, engine, template
+
+```bash
+reconctl profile list --engine nuclei
+reconctl profile get safe
+reconctl engine list --kind discovery --installed
+reconctl engine install [engine...] [--force]
+reconctl engine templates update
+reconctl template list --engine prowler
+```
+
+## Sign-in
+
+`reconctl serve` signs people in with an OpenID Connect provider when all of these are set:
+
+| Environment variable                   | Purpose                                                                                                                 |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `OIDC_ISSUER`                          | The provider's issuer URL, such as `https://accounts.google.com`                                                        |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A confidential web client at the provider                                                                               |
+| `OIDC_REDIRECT_URL`                    | This server's address with the path `/auth/callback`. The client has to allow it. It must be https, except on localhost |
+| `OIDC_ALLOWED_DOMAINS`                 | Comma-separated email domains to let in. Required, because a public provider signs in everybody                         |
+
+Everybody who is let in has the same access. See the [web app's README](https://github.com/flanksource/recon/tree/main/app#oidc-authentication) for the details, and for Clerk.
+
+## Local-only commands
+
+These administer the process and are kept off the HTTP surface.
+
+| Command       | Purpose                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `serve`       | Serve the REST API and admin UI. Flags: `--host` (`localhost`), `--port` (`8280`), `--scan-concurrency` (`1`), `--namespace`, `--dev` |
+| `doctor`      | Check every discovery and scan engine's local installation, version, and required assets                                              |
+| `ping <host>` | Check a host's current HTTP reachability without scanning it                                                                          |
+| `migrate`     | Apply the declarative schema to the selected database                                                                                 |
+| `db url`      | Print the DSN of the selected database                                                                                                |
+
+Run `reconctl doctor` after provisioning the engines. It reports the status of each engine, including whether the Nuclei template corpus is readable, and exits nonzero if a check fails. It needs no database or target credentials. To check the container image, run `docker run --rm --network none recon doctor --bin-dir /opt/recon/bin`.
+
+
+
+---
+url: /recon/reference/http-api.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# HTTP API
+
+`reconctl serve` exposes every entity command as REST under `/api/v1`, described by an OpenAPI document generated from the same entities as the CLI.
+
+```bash
+reconctl serve --port 8280
+curl -s http://localhost:8280/api/openapi.json | jq '.paths | keys'
+```
+
+:::warning
+Without sign-in settings, the API has no authentication. `serve` listens on `localhost` by default; bind it more widely only with [sign-in](/recon/reference/cli.md#sign-in) configured or behind something that authenticates. Process administration — `migrate`, `db`, `serve` and `ping` — is deliberately not exposed over HTTP.
+:::
+
+## Description and health
+
+| Route                   | Returns                                      |
+| ----------------------- | -------------------------------------------- |
+| `GET /api/openapi.json` | OpenAPI description                          |
+| `GET /api/openapi.yaml` | The same, as YAML                            |
+| `GET /api/entities`     | The registered entities and their operations |
+| `GET /health`           | Liveness                                     |
+
+## Entities
+
+Each entity follows the same shape. Request bodies use the CLI flag names.
+
+| Operation                   | Route                          |
+| --------------------------- | ------------------------------ |
+| List                        | `GET /api/v1/<entity>`         |
+| Get                         | `GET /api/v1/<entity>/{id}`    |
+| Create                      | `POST /api/v1/<entity>`        |
+| Update                      | `PUT /api/v1/<entity>/{id}`    |
+| Delete                      | `DELETE /api/v1/<entity>/{id}` |
+| Run (scan, discover, probe) | `POST /api/v1/<entity>`        |
+
+The OpenAPI document is authoritative for which operations each entity supports and for the exact method of each action; see the [CLI reference](/recon/reference/cli.md#entity-commands) for the verb list.
+
+### Running discovery and scans
+
+`POST /api/v1/discover` and `POST /api/v1/scan` execute; `GET` on the same paths lists history.
+
+```bash
+curl -s -X POST http://localhost:8280/api/v1/discover \
+  -H 'Content-Type: application/json' \
+  -d '{"domain":["example.com"],"profile":"default"}'
+
+curl -s -X POST http://localhost:8280/api/v1/scan \
+  -H 'Content-Type: application/json' \
+  -d '{"selector":"env=prod","profile":"safe"}'
+```
+
+### Syncing to Mission Control
+
+| Route                        | Purpose                                    |
+| ---------------------------- | ------------------------------------------ |
+| `POST /api/v1/finding/sync`  | Sync current finding states                |
+| `POST /api/v1/resource/sync` | Sync current states for selected resources |
+
+Syncs run as tasks; follow them through `/api/v1/tasks`.
+
+## Scan runs
+
+| Route                             | Returns                                 |
+| --------------------------------- | --------------------------------------- |
+| `GET /api/scan/current`           | The scan currently running, if any      |
+| `POST /api/scan/cancel`           | Cancel the current scan                 |
+| `GET /api/scan/events`            | Server-sent progress events             |
+| `GET /api/scan/{id}/files`        | The files in a run's artifact directory |
+| `GET /api/scan/{id}/files/{name}` | One artifact file                       |
+| `GET /api/scan/{id}/report`       | The run's report                        |
+| `GET /api/scan/{id}/report.html`  | Report as HTML                          |
+| `GET /api/scan/{id}/report.pdf`   | Report as PDF                           |
+
+## Schemas and secrets
+
+| Route                                    | Returns                                                                                        |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET /api/schema/target`                 | The target JSON Schema the Inventory edit form uses                                            |
+| `POST /api/template/preview`             | The templates an engine configuration would select — body `{"engine": "...", "config": {...}}` |
+| `GET /api/v1/secrets`                    | Metadata of Kubernetes secrets in the server's namespace, for provider credentials             |
+| `GET /api/v1/secrets/preview?name=`      | Metadata of one Kubernetes secret                                                              |
+| `GET /api/v1/secrets/onepassword/vaults` | 1Password vaults                                                                               |
+| `GET /api/v1/secrets/onepassword/items`  | Items in a vault                                                                               |
+| `GET /api/v1/secrets/onepassword/fields` | Fields of an item                                                                              |
+
+
+
+---
+url: /recon/reference/engines/index.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# Engines
+
+Engines are compiled into `reconctl` and registered by kind. The registry is the source of truth, so the catalogue always matches the binary:
+
+```bash
+reconctl engine list
+reconctl engine list --kind discovery --installed
+reconctl engine get nuclei
+reconctl engine install [engine...] [--force]
+```
+
+Each engine describes its own options, grouped into sections, and those descriptions drive both CLI validation and the Profiles form in the admin UI. Every engine also ships at least one built-in profile, seeded on first use and never overwritten.
+
+## Scan engines
+
+| Engine                                                 | Targets                                              | Install                                                           | Default profile           | Reports passes | Risk                      |
+| ------------------------------------------------------ | ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------- | :------------: | ------------------------- |
+| [nuclei](/recon/reference/engines/nuclei.md)           | Endpoints found by discovery                         | Linked into `reconctl`; needs the template corpus                 | `safe`                    |       no       | Intrusive when DAST is on |
+| [trivy](/recon/reference/engines/trivy.md)             | Provider contexts: images, repositories, directories | `engine install` (GitHub release) or `PATH`                       | `image-vulnerabilities`   |       no       | Always safe               |
+| [osv-scanner](/recon/reference/engines/osv-scanner.md) | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs `git`          | `repository-dependencies` |       no       | Always safe               |
+| [scorecard](/recon/reference/engines/scorecard.md)     | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs a GitHub token | `all-checks`              |       yes      | Always safe               |
+| [prowler](/recon/reference/engines/prowler.md)         | Provider contexts for 23 providers                   | `pipx` from a pinned commit; `PATH` only                          | `gcp-cis-5-0-gcp`         |       yes      | Always safe               |
+| [inspec](/recon/reference/engines/inspec.md)           | GCP projects listed on `gcp` provider contexts       | `engine install` (system-wide, sudo) or `PATH`                    | `gcp-cis`                 |       yes      | Always safe               |
+
+**Reports passes** decides whether a finding can resolve when a later run no longer reports it; see [Resources and finding states](/recon/guide/resources.md#when-silence-counts).
+
+**Risk** is the engine's own judgement of a configuration. An intrusive run against production, public or unclassified targets is refused unless the scan passes `--confirm`.
+
+## Discovery engines
+
+Discovery engines form a chain: each declares what it accepts and what it emits, and the chain is checked when it is built.
+
+| Engine                                             | Accepts      | Emits        | What it contributes                                 |
+| -------------------------------------------------- | ------------ | ------------ | --------------------------------------------------- |
+| [subfinder](/recon/reference/engines/subfinder.md) | DNS zones    | Hostnames    | New identities from passive sources                 |
+| [dnsx](/recon/reference/engines/dnsx.md)           | Hostnames    | Observations | A, AAAA and CNAME records                           |
+| [naabu](/recon/reference/engines/naabu.md)         | Hostnames    | Endpoints    | Which ports are actually open                       |
+| [httpx](/recon/reference/engines/httpx.md)         | Endpoints    | Observations | Status, title, server, technologies, TLS, redirects |
+| [tlsx](/recon/reference/engines/tlsx.md)           | Endpoints    | Observations | Certificate identity, validity and trust            |
+| [katana](/recon/reference/engines/katana.md)       | Live origins | Endpoints    | Paths not linked from the root                      |
+
+All six are ProjectDiscovery tools, provisioned into `--bin-dir` by `reconctl engine install`. An engine that is not installed reduces a sweep's coverage; check `reconctl engine list --installed` before relying on a result.
+
+## Choosing a profile and overriding it
+
+```bash
+reconctl scan --engine nuclei --profile static --host www.example.com
+reconctl scan --host app.example.com --override '{"rate-limit":20}'
+reconctl scan --host app.example.com --discovery-profile naabu=default --discovery-engine httpx
+```
+
+| Flag                   | Effect                                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `--profile`            | The scan profile. Defaults to the engine's own default                                                  |
+| `--override`           | Run-only configuration as JSON; `null` removes a key the profile sets. Not saved                        |
+| `--discovery-profile`  | Profile for the pre-scan sweep: a name for every engine, or `engine=name`. Repeatable                   |
+| `--discovery-engine`   | Discovery engines to sweep with before scanning. Repeatable                                             |
+| `--discovery-override` | Run-only discovery configuration as JSON keyed by engine                                                |
+| `--confirm`            | Acknowledge an intrusive scan of production, public or unclassified hosts                               |
+| `--no-mutes`           | Ignore every mute rule for this run                                                                     |
+| `--wait`               | Block until the scan finishes (default `true`); HTTP callers pass `false` and follow `/api/scan/events` |
+
+## Templates and checks
+
+```bash
+reconctl template list --engine nuclei
+reconctl template list --engine prowler
+reconctl template get <id>
+```
+
+Templates are read from each engine's installed catalogue rather than stored in the database, so the list always matches what would actually run.
+
+
+
+---
+url: /recon/reference/engines/nuclei.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# nuclei
+
+Template-driven vulnerability scanner. recon runs it against the endpoints discovery resolved from the selected hosts, so it answers _what an unauthenticated client can reach_.
+
+|                 |                                                                                  |
+| --------------- | -------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                             |
+| Targets         | Endpoints (`host` targets, after discovery)                                      |
+| Install         | Linked into `reconctl` — no binary to provision; the template corpus is separate |
+| Default profile | `safe`                                                                           |
+| Reports passes  | No — a template that matched nothing did not pass                                |
+| Risk            | Safe, except when `dast` is enabled                                              |
+| Upstream        | [projectdiscovery/nuclei](https://github.com/projectdiscovery/nuclei)            |
+
+## Install the templates
+
+nuclei is compiled into `reconctl`, so its version is whatever recon was built against. What can be missing or stale is the template corpus — and without it every scan matches nothing, which reads as a clean run rather than a broken install.
+
+```bash
+reconctl engine templates update
+```
+
+The corpus location is nuclei's own; set `NUCLEI_TEMPLATES_DIR` to read a pinned checkout instead.
+
+## Selecting targets
+
+nuclei scans the endpoints of `host` targets. A scan runs discovery first and stops if discovery fails.
+
+```bash
+reconctl scan --host app.example.com
+reconctl scan --domain example.com --profile static
+reconctl scan --selector 'env=prod' --profile safe
+reconctl scan --class non-prod --profile app
+```
+
+## Profiles
+
+| Profile  | What it runs                                                                                                                                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `safe`   | Every non-intrusive template at severity low and above. Rate-limited to 50 requests per second, 25 hosts and 25 templates in parallel, one retry. Safe against production |
+| `full`   | DAST fuzzing (`dast/` templates, `dast: true`) plus every severity and protocol. Sends attack payloads; intrusive                                                         |
+| `static` | Static sites and anything behind a CDN: TLS, headers, cookies, CORS, redirects, subdomain takeover, exposed buckets                                                       |
+| `dns`    | DNS only: SPF, DMARC, DNSSEC, zone transfers, dangling records. Sends no HTTP                                                                                             |
+| `java`   | Spring and Spring Boot, Tomcat, JBoss, Jetty, Struts, Log4j, deserialisation, Actuator exposure                                                                           |
+| `go`     | Go services and their usual infrastructure: Prometheus, Grafana, Consul, Vault, etcd, Traefik, MinIO                                                                      |
+| `k8s`    | Exposed Kubernetes API servers and kubelets and what surrounds them                                                                                                       |
+| `public` | What matters most on an internet-facing host, starting with known-exploited vulnerabilities                                                                               |
+| `app`    | Web applications: admin panels, login pages, default credentials                                                                                                          |
+
+The focused profiles inherit `safe`'s rate limits — narrowing the templates is not licence to hit a host harder. nuclei's own community profiles (`cves`, `kev`, `misconfigurations`, `subdomain-takeovers`, `wordpress`, `cloud`, `compliance`, and others) are imported from the templates release as well; `reconctl profile list --engine nuclei` lists them all.
+
+Whatever a profile says, templates tagged `dos`, `fuzz`, `bruteforce` or `intrusive` never run.
+
+## Options
+
+Options are nuclei's own flags, grouped as the Profiles form shows them.
+
+| Section             | Keys                                                                                                                                                                                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Templates           | `templates`, `workflows`, `new-templates`, `automatic-scan`, `code`, `file`, `enable-self-contained`, `enable-global-matchers`, `disable-unsigned-templates`, `no-strict-syntax`, `var`                                                                                                  |
+| Filtering           | `tags`, `exclude-tags`, `include-tags`, `template-id`, `exclude-id`, `include-templates`, `exclude-templates`, `exclude-matchers`, `severity`, `exclude-severity`, `type`, `exclude-type`, `author`, `template-condition`                                                                |
+| HTTP & network      | `follow-redirects`, `follow-host-redirects`, `max-redirects`, `disable-redirects`, `header`, `resolvers`, `system-resolvers`, `passive`, `force-http2`, `sni`, `client-cert`, `client-key`, `client-ca`, `tls-impersonate`, `restrict-local-network-access`, `interface`, `source-ip`, … |
+| DAST & fuzzing      | `dast`, `fuzzing-type`, `fuzzing-mode`, `fuzz-param-frequency`, `fuzz-aggression`, `fuzz-scope`, `fuzz-out-scope`, `attack-type`                                                                                                                                                         |
+| Performance         | `rate-limit`, `per-host-rate-limit`, `bulk-size`, `concurrency`, `payload-concurrency`, `timeout`, `retries`, `max-host-error`, `stop-at-first-match`, `scan-strategy`, `max-time`, …                                                                                                    |
+| Headless browser    | `headless`, `page-timeout`, `system-chrome`, `cdp-endpoint`, …                                                                                                                                                                                                                           |
+| Runtime & telemetry | `stats`, `http-stats`, `honeypot-detect`, `honeypot-threshold`, …                                                                                                                                                                                                                        |
+
+`reconctl engine get nuclei` prints every option with its type and description. Enabling anything in **DAST & fuzzing** makes the configuration intrusive.
+
+## What it records
+
+- **Findings** — one per template match, as OCSF Detection Findings.
+- **Resources** — the endpoint URL each finding names, of kind `endpoint`.
+- **Traffic** — every run collects nuclei's HTTP statistics: requests, responses, bytes, and breakdowns by status code, protocol, error kind and detected WAF. The Scans tab shows them under **Execution**.
+- **Reproduction** — the run records the `nuclei` command line equivalent to what ran, so a finding can be reproduced by hand.
+
+Because nuclei does not report passes, its finding states never resolve from silence; they stay open with an ageing **last seen**.
+
+## Muting
+
+A mute rule that names exactly one row and scopes no targets or resources is pushed down into nuclei's own `exclude-id`, `exclude-tags` or `exclude-severity`, so the template never runs. Every other rule is applied to the results. See [Muting findings](/recon/guide/muting.md#how-a-rule-is-applied).
+
+
+
+---
+url: /recon/reference/engines/trivy.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# trivy
+
+Finds vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories. Every provider reads: an image is pulled, a repository is cloned or a directory is walked, and the analysis happens locally on what came back.
+
+|                 |                                                                                              |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                                         |
+| Targets         | Provider contexts whose provider is `container-image`, `git-repository` or `filesystem`      |
+| Install         | `reconctl engine install trivy` (checksummed GitHub release), or a `trivy` already on `PATH` |
+| Version         | `>=0.58.0`                                                                                   |
+| Default profile | `image-vulnerabilities`                                                                      |
+| Reports passes  | No                                                                                           |
+| Risk            | Always safe — nothing is sent to a running service                                           |
+| Upstream        | [trivy.dev](https://trivy.dev/latest/docs/)                                                  |
+
+## Targets
+
+trivy scans [provider-context targets](/recon/guide/compliance.md#cloud-scopes-as-targets), one at a time. The target's `provider` names what it is, and its `arguments` say where to find it:
+
+| Provider          | Arguments                                            | Notes                                                                                      |
+| ----------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `container-image` | `image`                                              | `name:tag` or `name@digest`. Pin a digest: a tag scanned twice can be two different images |
+| `git-repository`  | `repository`, and one of `branch`, `commit` or `tag` | Only a commit makes a run reproducible                                                     |
+| `filesystem`      | `path`                                               | Absolute path on the machine running recon. Relative paths are refused                     |
+
+Registry, cloud and git credentials are read from the environment recon runs in. A trivy target that carries stored `credentials` is refused rather than scanned unauthenticated, so use `credentialMode=ambient`.
+
+```bash
+reconctl target create kind=provider-context id=api-image provider=container-image credentialMode=ambient \
+    class=prod 'arguments={"image":"registry.example.com/api@sha256:<digest>"}'
+reconctl scan --engine trivy --id api-image
+```
+
+The profile's `provider` must match the target's. A run whose profile is for `container-image` refuses a `git-repository` target rather than guessing.
+
+## Profiles
+
+| Profile                       | Provider          | What it runs                                                                                                                                                                                                         |
+| ----------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `image-vulnerabilities`       | `container-image` | Known vulnerabilities and embedded secrets, fixable and at least medium. OS and library packages. 10-minute timeout                                                                                                  |
+| `image-full`                  | `container-image` | Everything at every severity: vulnerabilities fixed or not, secrets, misconfiguration in the image configuration, and full licence detection. 30-minute timeout. For investigating one image, not sweeping an estate |
+| `repository-dependencies`     | `git-repository`  | Known vulnerabilities in the packages a repository declares, at every severity. What the source pulls in, not what ships                                                                                             |
+| `repository-secrets`          | `git-repository`  | Committed secrets and insecure infrastructure-as-code. Deliberately not a vulnerability scan: the image built from a repository is what ships                                                                        |
+| `filesystem-misconfiguration` | `filesystem`      | Insecure infrastructure-as-code and committed secrets in a directory already on disk                                                                                                                                 |
+
+## Options
+
+| Section                       | Keys                                                                                                                                                                                                     |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Image (container images only) | `image-src` (`docker`, `containerd`, `podman`, `remote`), `platform`, `image-config-scanners`, `removed-pkgs`                                                                                            |
+| Scan                          | `scanners` (`vuln`, `misconfig`, `secret`, `license`; required), `severity`, `pkg-types` (`os`, `library`), `detection-priority` (`precise`, `comprehensive`), `offline-scan`, `skip-dirs`, `skip-files` |
+| Vulnerabilities               | `ignore-unfixed`, `ignore-status`                                                                                                                                                                        |
+| Misconfiguration              | `misconfig-scanners` (`dockerfile`, `kubernetes`, `helm`, `terraform`, `cloudformation`, `azure-arm`, `ansible`, …), `include-non-failures`                                                              |
+| Licenses                      | `license-full`, `ignored-licenses`                                                                                                                                                                       |
+| Databases                     | `skip-db-update`, `skip-java-db-update`, `skip-check-update`, `db-repository`, `checks-bundle-repository`                                                                                                |
+| Execution                     | `timeout` (Go duration; trivy's own default of 5m is too short for a large image), `parallel`                                                                                                            |
+
+`scanners` is required rather than defaulted: what a scan looked for is the first thing anyone reading its findings needs to know.
+
+## What it records
+
+- **Findings** — one per vulnerability, secret, misconfiguration or licence issue, as OCSF Detection Findings.
+- **Resources** — the scanned artifact (image, repository or path) as a resource of kind `artifact`, scoped to the target.
+
+trivy's passes are not recorded per check, so its finding states never resolve from silence.
+
+## Muting
+
+A mute rule that names exactly one row and scopes no targets or resources becomes an entry in a generated `.trivyignore`, so the check is never reported. Every other rule is applied to the results.
+
+
+
+---
+url: /recon/reference/engines/osv-scanner.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# osv-scanner
+
+Checks every dependency a repository's lockfiles and manifests pin against the [OSV](https://osv.dev) database. It answers the question [trivy](/recon/reference/engines/trivy.md)'s `vuln` scanner answers, from different data: each knows advisories the other does not.
+
+|                 |                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                                                                   |
+| Targets         | Provider contexts whose provider is `git-repository`                                                                   |
+| Install         | `reconctl engine install osv-scanner` (checksummed GitHub release), or an `osv-scanner` already on `PATH`. Needs `git` |
+| Version         | `>=2.0.0`                                                                                                              |
+| Default profile | `repository-dependencies`                                                                                              |
+| Reports passes  | No                                                                                                                     |
+| Risk            | Always safe. Package names and versions are sent to osv.dev                                                            |
+| Upstream        | [google.github.io/osv-scanner](https://google.github.io/osv-scanner/)                                                  |
+
+## Targets
+
+The same `git-repository` targets trivy and [scorecard](/recon/reference/engines/scorecard.md) scan, so one target serves all three. recon fetches the revision without history, scans it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+
+```bash
+reconctl target create kind=provider-context id=acme-api provider=git-repository credentialMode=ambient \
+    class=public 'arguments={"repository":"https://github.com/acme/api"}'
+reconctl scan --engine osv-scanner --id acme-api
+```
+
+An `osv-scanner.toml` in the repository is honoured, so vulnerabilities its owners ignore there are not reported.
+
+## Options
+
+| Key          | What it does                                                                                              |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `exclude`    | Directories not to read: a name, `g:<glob>` or `r:<regex>`                                                |
+| `no-resolve` | Read only declared dependencies, without resolving the transitive ones of manifests that have no lockfile |
+
+## What it records
+
+One finding per advisory and package, filed under the CVE, else the GHSA, else the OSV id. Every other id is kept as an `alias:` tag, which is how [`reconctl vulnerability list`](/recon/guide/resources.md#one-vulnerability-several-engines) recognises the same advisory from another engine. An advisory that nobody has rated is `unknown`, not low.
+
+
+
+---
+url: /recon/reference/engines/scorecard.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# scorecard
+
+Runs [OpenSSF Scorecard](https://scorecard.dev/): whether changes are reviewed, workflows hold more permission than they need, dependencies are pinned and releases are signed.
+
+|                 |                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                                                 |
+| Targets         | Provider contexts whose provider is `git-repository`, on the default branch or at a `commit`         |
+| Install         | `reconctl engine install scorecard` (checksummed GitHub release), or a `scorecard` already on `PATH` |
+| Version         | `>=5.0.0`                                                                                            |
+| Default profile | `all-checks`                                                                                         |
+| Reports passes  | Yes                                                                                                  |
+| Risk            | Always safe. The repository and its settings are read through the GitHub API                         |
+| Upstream        | [scorecard.dev](https://scorecard.dev/)                                                              |
+
+## Credentials
+
+Most checks read GitHub's API, so a token is required: set `GITHUB_AUTH_TOKEN` in the environment recon runs in. Without one the scan is refused rather than run into the anonymous rate limit.
+
+A target that names a `branch` or `tag` is refused, because Scorecard cannot score one.
+
+## Options
+
+| Key      | What it does                                                                          |
+| -------- | ------------------------------------------------------------------------------------- |
+| `checks` | Run only these checks. Empty runs all of them, which is what an aggregate score needs |
+
+## What it records
+
+Each check scores out of ten. Ten is a pass, which resolves an earlier finding; anything lower is a finding, at the severity Scorecard's documentation gives that check. A check Scorecard could not evaluate is neither.
+
+The scores themselves, passes included, are in the run's `scorecard-<target>.json` artifact.
+
+
+
+---
+url: /recon/reference/engines/prowler.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# prowler
+
+Provider-native cloud security and compliance checks. Prowler reads each provider's own APIs with credentials and reports a verdict for every check it runs, passes included.
+
+|                 |                                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                                                                          |
+| Targets         | Provider contexts: an account, project, organisation, subscription or other provider-native scope                             |
+| Install         | Must be on `PATH`; recon does not provision it. `reconctl engine get prowler` prints the `pipx` command for the pinned commit |
+| Version         | Prowler 5.40.0, commit `ba564af4f46fd7c4908d34798687eda36b88398c`                                                             |
+| Catalogue       | 23 providers, 1,586 checks, 141 compliance profiles from 111 compliance frameworks                                            |
+| Default profile | `gcp-cis-5-0-gcp` — CIS Google Cloud Platform Foundation Benchmark v5.0.0                                                     |
+| Reports passes  | Yes                                                                                                                           |
+| Risk            | Always safe                                                                                                                   |
+| Upstream        | [Prowler documentation](https://docs.prowler.com/projects/prowler-open-source/en/latest/)                                     |
+
+## Install
+
+```bash
+git submodule update --init --depth 1 third_party/prowler
+pipx install "git+https://github.com/prowler-cloud/prowler.git@ba564af4f46fd7c4908d34798687eda36b88398c"
+prowler --version
+```
+
+The provider, check and compliance metadata recon validates against is generated from the `third_party/prowler` submodule at the same commit. The installed CLI, the gitlink and the generated catalogue must move together; see [Prowler](/recon/guide/compliance.md#prowler).
+
+## Targets
+
+Prowler scans [provider-context targets](/recon/guide/compliance.md#cloud-scopes-as-targets). The profile's `provider` selects which contexts are eligible, and each context's `arguments` are validated against that provider's generated argument schema — the same flags Prowler's own CLI takes for that provider.
+
+```bash
+reconctl scan --engine prowler --id gcp-prod
+reconctl scan --engine prowler --class prod --profile gcp-cis-5-0-gcp
+```
+
+Select contexts with `--id` or an inventory filter. `--host`, `--domain` and `--cidr` name network inputs and are refused.
+
+The providers in the pinned catalogue are `alibabacloud`, `aws`, `azure`, `cloudflare`, `e2enetworks`, `gcp`, `github`, `googleworkspace`, `huaweicloud`, `iac`, `image`, `kubernetes`, `linode`, `llm`, `m365`, `mongodbatlas`, `nhn`, `okta`, `openstack`, `oraclecloud`, `scaleway`, `stackit` and `vercel`.
+
+## Credentials
+
+A context's `credentialMode` is either:
+
+- `ambient` — Prowler uses whatever its provider SDK finds in the environment recon runs in.
+- `configured` — the context carries environment variables or a connection reference, validated against the provider's authentication methods.
+
+Providers with authentication methods recon knows how to configure:
+
+| Provider                                                            | Methods                                                                                                         |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `aws`                                                               | AWS connection, or the standard `AWS_*` environment variables and profiles                                      |
+| `azure`                                                             | Service principal (`AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID`), Azure CLI, managed identity    |
+| `gcp`                                                               | Google Cloud connection, `GOOGLE_APPLICATION_CREDENTIALS`, a credentials file, or service-account impersonation |
+| `github`                                                            | Personal access token, OAuth app token, or a GitHub App                                                         |
+| `cloudflare`                                                        | API token, or a global API key with its email                                                                   |
+| `googleworkspace`, `m365`, `mongodbatlas`, `vercel`, `image`, `llm` | Each provider's own environment variables                                                                       |
+
+Secret values are write-only: they are accepted on create and update and never returned. A connection reference points at a connection managed in Mission Control rather than copying its secret.
+
+## Profiles
+
+One built-in profile per compliance framework and provider Prowler ships, named `<provider>-<compliance id>` with everything but letters and digits turned into dashes. The default, `gcp-cis-5-0-gcp`, runs `compliance: [cis_5.0_gcp]` against `provider: gcp`; others include `alibabacloud-cis-2-0-alibabacloud` and `alibabacloud-dora-2022-2554`.
+
+```bash
+reconctl profile list --engine prowler
+reconctl template list --engine prowler
+```
+
+The option schema is generated per provider from Prowler's own command-line arguments, so the Profiles form only offers the flags the chosen provider accepts. Severity is an include-list, and checks can be narrowed by service, check id or compliance framework.
+
+## What it records
+
+- **Findings** — failed checks, as OCSF Detection Findings; Prowler's own output is already OCSF.
+- **Resources** — every resource a check examined, passed or failed, keyed by provider, account and uid.
+- **Finding states** — because Prowler reports a verdict per check, a later finished run of the same coverage resolves a finding as `passed`, `resource-absent` or `not-reported`.
+
+## Muting
+
+A mute rule that names exactly one row of checks and scopes no targets or resources becomes Prowler's `excluded-checks`, so the check never runs — and the catalogue preview reports the reduced coverage. Severity and tags are never pushed down: Prowler's severity option is an include-list and it has no tag exclusion, so those rules are applied to the results instead.
+
+
+
+---
+url: /recon/reference/engines/inspec.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# inspec
+
+Credentialed compliance benchmarks against cloud accounts, run with [CINC Auditor](https://cinc.sh/start/auditor/) — the same source and profiles as Chef InSpec, Apache-2.0 with no EULA, where Chef's own binaries need a paid licence for commercial use.
+
+|                 |                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kind            | Scan                                                                                                                                              |
+| Targets         | GCP projects, taken from the `project-ids` of `gcp` provider contexts                                                                             |
+| Install         | `reconctl engine install inspec` — system-wide to `/opt/cinc-auditor`, prompts for sudo. An existing `cinc-auditor` or `inspec` on `PATH` is used |
+| Version         | `>=7.0.0`                                                                                                                                         |
+| Default profile | `gcp-cis` — CIS Google Cloud Platform Foundation Benchmark v4.0                                                                                   |
+| Reports passes  | Yes                                                                                                                                               |
+| Risk            | Always safe — every control is a read against the provider's management API                                                                       |
+| Upstream        | [inspec-gcp-cis-benchmark](https://github.com/GoogleCloudPlatform/inspec-gcp-cis-benchmark)                                                       |
+
+## Install
+
+```bash
+reconctl engine install inspec
+```
+
+The package resolves to an operating-system package through CINC's Omnitruck. It cannot be unpacked into `.bin/`: an omnibus build links `/opt/cinc-auditor` into its interpreter's library paths and `$LOAD_PATH`, so a copy anywhere else cannot run.
+
+## Targets
+
+InSpec audits GCP projects. They come from [provider-context targets](/recon/guide/compliance.md#cloud-scopes-as-targets) whose provider is `gcp`: each project id in a context's `project-ids` argument becomes one account to audit.
+
+```bash
+reconctl target create kind=provider-context id=gcp-prod provider=gcp credentialMode=ambient \
+    class=prod 'arguments={"project-ids":["example-project"]}'
+reconctl scan --engine inspec --id gcp-prod
+reconctl scan --engine inspec --class prod
+```
+
+`--domain` and `--cidr` enumerate network addresses and are refused. A selection that matches no project fails with _no cloud accounts match_ rather than running against nothing.
+
+## Authentication
+
+Application Default Credentials, with at least Viewer and Security Reviewer on each project being audited:
+
+```bash
+gcloud auth application-default login
+```
+
+recon passes the project id and never handles the credentials itself.
+
+## Profiles
+
+| Profile   | What it runs                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gcp-cis` | The GCP CIS benchmark, pinned to commit `cc455029df7b89f07ab1736cadd82337062d01e0`. Service-account keys and KMS rotation both fail after 90 days |
+
+The benchmark is pinned to a commit because the repository's newest tagged release dates from 2021, while its default branch carries the CIS 4.0 profile and is maintained. A profile URL that names `main`, `master` or `HEAD` is refused: it would resolve to different controls on different days.
+
+## Options
+
+| Section   | Key                           | Meaning                                                                                     |
+| --------- | ----------------------------- | ------------------------------------------------------------------------------------------- |
+| Benchmark | `profile`                     | The InSpec profile: a URL, git reference or local path. Required; pin it to a tag or commit |
+|           | `controls`                    | Run only these control ids. Empty runs the whole benchmark                                  |
+| Inputs    | `sa-key-older-than-seconds`   | Fail a service-account key older than this. CIS default: 90 days                            |
+|           | `kms-rotation-period-seconds` | Fail a KMS key not rotated within this. CIS default: 90 days                                |
+|           | `cis-version`                 | The benchmark version recorded on each control's tags                                       |
+|           | `gce-zones`                   | Zones to search for Compute instances. Empty searches every zone, which is slower           |
+|           | `gcp-gke-locations`           | Regions and zones to search for GKE clusters. Empty searches every location                 |
+| Execution | `max-time`                    | Seconds before the run is cancelled. A full benchmark makes thousands of API calls          |
+
+The Inputs keys map to the benchmark's own input names (`sa_key_older_than_seconds`, `kms_rotation_period_seconds`, `cis_version`, `gce_zones`, `gcp_gke_locations`) through an explicit table rather than a naming convention.
+
+## What it records
+
+- **Findings** — failed and errored controls only. A benchmark produces a few hundred results, most of which pass, and recording those as findings would bury the ones worth acting on.
+- **Resources** — each project audited, as a resource of kind `account`. Passes are recorded against it, so they resolve earlier failures.
+- **Report** — the complete InSpec report, passes included, retained per project as `inspec-<project>.json` in the run's artifact directory.
+
+## Muting
+
+InSpec has no exclusion mechanism of its own, so every mute rule is applied to the results.
+
+
+
+---
+url: /recon/reference/engines/subfinder.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# subfinder
+
+Passive subdomain enumeration. subfinder queries public sources — certificate transparency, passive DNS, search engines — rather than touching the targets, and is where new identities in the inventory come from.
+
+|                 |                                                                             |
+| --------------- | --------------------------------------------------------------------------- |
+| Kind            | Discovery                                                                   |
+| Accepts         | DNS zones (`reconctl zone list`, or `--domain`)                             |
+| Emits           | Hostnames, which the rest of the sweep resolves and probes                  |
+| Install         | `reconctl engine install subfinder`                                         |
+| Version         | `>=2.15.0`                                                                  |
+| Default profile | `default`                                                                   |
+| Upstream        | [projectdiscovery/subfinder](https://github.com/projectdiscovery/subfinder) |
+
+## Default profile
+
+Bounded passive enumeration: a 10-second timeout per source and a 1-minute cap on the whole run. Without `max-time` a slow source can stall a discovery run indefinitely.
+
+```json
+{ "timeout": 10, "max-time": 1 }
+```
+
+## Options
+
+| Section     | Key               | Meaning                                                    |
+| ----------- | ----------------- | ---------------------------------------------------------- |
+| Sources     | `sources`         | Restrict enumeration to the named sources                  |
+|             | `exclude-sources` | Sources to skip                                            |
+|             | `all`             | Query every source, including the slow ones                |
+|             | `recursive`       | Use only sources that can enumerate subdomains recursively |
+| Performance | `timeout`         | Seconds to wait before giving up on a source               |
+|             | `max-time`        | Minutes before enumeration is cut short                    |
+|             | `rate-limit`      | Maximum HTTP requests per second across all sources        |
+
+## What it contributes
+
+Each hostname subfinder reports is recorded with `source: subfinder`. A name not yet in the inventory is created as `unclassified` with the `safe` profile, ready for review.
+
+```bash
+reconctl zone create zone=example.com
+reconctl discover --domain example.com --engine subfinder
+reconctl target list --class unclassified
+```
+
+
+
+---
+url: /recon/reference/engines/dnsx.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# dnsx
+
+DNS resolution and record enumeration. dnsx tells recon where each hostname points, including the CNAMEs that turn into subdomain takeovers when the service behind them is deprovisioned.
+
+|                 |                                                                   |
+| --------------- | ----------------------------------------------------------------- |
+| Kind            | Discovery                                                         |
+| Accepts         | Hostnames                                                         |
+| Emits           | Observations on the target                                        |
+| Install         | `reconctl engine install dnsx`                                    |
+| Version         | `>=1.3.0`                                                         |
+| Default profile | `default`                                                         |
+| Upstream        | [projectdiscovery/dnsx](https://github.com/projectdiscovery/dnsx) |
+
+## Default profile
+
+Resolution plus the records that point at other infrastructure. CNAME is not optional here: a CNAME to a deprovisioned third-party service is a subdomain takeover waiting to happen.
+
+```json
+{ "a": true, "aaaa": true, "cname": true, "threads": 50, "retry": 2 }
+```
+
+## Options
+
+| Section     | Key          | Meaning                                 |
+| ----------- | ------------ | --------------------------------------- |
+| Records     | `a`          | Query IPv4 addresses                    |
+|             | `aaaa`       | Query IPv6 addresses                    |
+|             | `cname`      | Query canonical names                   |
+|             | `ns`         | Query name servers                      |
+|             | `mx`         | Query mail exchangers                   |
+|             | `txt`        | Query text records                      |
+|             | `soa`        | Query the start of authority            |
+|             | `ptr`        | Query reverse records                   |
+| Resolvers   | `resolver`   | Resolvers to query, in order            |
+|             | `trace`      | Trace the delegation path from the root |
+| Performance | `retry`      | Retries per query                       |
+|             | `threads`    | Concurrent queries                      |
+|             | `rate-limit` | Queries per second                      |
+
+## What it contributes
+
+The A, AAAA and CNAME answers for each host, written to the target's machine-owned network state. Keep CNAME on: it is the record a subdomain-takeover check needs once the service behind a retired host is gone.
+
+```bash
+reconctl discover --host app.example.com --engine dnsx
+reconctl discover --host app.example.com --engine dnsx --override '{"dnsx":{"txt":true}}'
+```
+
+
+
+---
+url: /recon/reference/engines/naabu.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# naabu
+
+Fast SYN/CONNECT port scanner. naabu turns hostnames into the endpoints — `host:port` pairs — that everything downstream probes and scans.
+
+|                 |                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------- |
+| Kind            | Discovery                                                                          |
+| Accepts         | Hostnames                                                                          |
+| Emits           | Endpoints                                                                          |
+| Install         | `reconctl engine install naabu` (verified against naabu's published checksum file) |
+| Version         | `>=2.6.1`                                                                          |
+| Default profile | `default`                                                                          |
+| Upstream        | [projectdiscovery/naabu](https://github.com/projectdiscovery/naabu)                |
+
+## Default profile
+
+Bounded port discovery: the top 100 ports at 250 packets per second, one retry, a 5-second timeout, and CDN addresses limited to ports 80 and 443. Deliberately conservative — this runs against live third-party infrastructure, and a broad scan of a shared CDN edge is both useless and rude.
+
+```json
+{ "top-ports": "100", "rate": 250, "exclude-cdn": true, "retries": 1, "timeout": "5s" }
+```
+
+## Options
+
+| Section            | Keys                                                                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ports & targets    | `port` (Ports), `top-ports` (Top ports), `exclude-ports` (Excluded ports), `ports-file` (Port files), `port-threshold` (Port threshold), `exclude-cdn` (Limit CDN scans), `display-cdn` (Show CDN) |
+| Network & services | `scan-all-ips` (Scan every IP), `ip-version` (IP versions), `scan-type` (Scan type), `r` (Resolvers), `service-discovery` (Service discovery), `service-version` (Service versions)                |
+| Performance        | `c` (Workers), `rate` (Packets per second), `retries`, `timeout`, `warm-up-time` (Warm-up time), `verify` (Verify ports)                                                                           |
+
+The catalogue is generated from naabu's own flags; `reconctl engine get naabu` prints each with its description.
+
+## What it contributes
+
+The open ports for each host, which appear in the Inventory's open-ports column and feed httpx and tlsx.
+
+```bash
+reconctl discover --host app.example.com --engine naabu
+reconctl discover --host app.example.com --override '{"naabu":{"top-ports":"1000"}}'
+reconctl discover --cidr 192.0.2.0/24 --engine naabu
+```
+
+Widen `top-ports` with `--override` for one run rather than editing the profile: a full port sweep of an estate is a different operation from keeping the inventory current.
+
+
+
+---
+url: /recon/reference/engines/httpx.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# httpx
+
+HTTP prober. httpx reports the status, title, server, technologies and TLS of each endpoint, and is where most of a target's observed state comes from: the Inventory's HTTP status, response time, redirects and technology columns are its output.
+
+|                 |                                                                     |
+| --------------- | ------------------------------------------------------------------- |
+| Kind            | Discovery                                                           |
+| Accepts         | Endpoints                                                           |
+| Emits           | Observations on the target                                          |
+| Install         | `reconctl engine install httpx`                                     |
+| Version         | `>=1.10.0`                                                          |
+| Default profile | `default`                                                           |
+| Upstream        | [projectdiscovery/httpx](https://github.com/projectdiscovery/httpx) |
+
+## Default profile
+
+Metadata collection only. Every option reads what a normal client would see; nothing probes for weaknesses — that is a scan engine's job.
+
+```json
+{
+  "status-code": true, "title": true, "web-server": true, "tech-detect": true,
+  "content-type": true, "location": true, "response-time": true, "tls-grab": true,
+  "cname": true, "asn": true, "cdn": true,
+  "follow-redirects": true, "max-redirects": 3,
+  "timeout": 10, "retries": 1, "rate-limit": 50
+}
+```
+
+## Options
+
+| Section            | Keys                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Response probes    | `status-code`, `content-length`, `content-type`, `location`, `favicon`, `hash`, `jarm`, `response-time`, `include-response-header`, `line-count`, `word-count`, `title`, `body-preview`, `web-server`, `tech-detect`, `custom-fingerprint-file`, `cpe`, `wordpress`, `method`, `websocket`, `ip`, `cname`, `extract-fqdn`, `asn`, `cdn`, `probe`, `tls-grab`, `pipeline`, `http2`, `vhost` |
+| Matchers & filters | `match-code`, `match-length`, `match-string`, `match-regex`, `match-response-time`, `match-condition`, `extract-regex`, `extract-preset`, `filter-code`, `filter-error-page`, `filter-duplicates`, `filter-string`, `filter-regex`, `filter-condition`, `strip`, …                                                                                                                         |
+| Requests & network | `ports`, `path`, `probe-all-ips`, `tls-probe`, `csp-probe`, `resolvers`, `allow`, `deny`, `sni-name`, `random-agent`, `header`, `follow-redirects`, `max-redirects`, `follow-host-redirects`, `respect-hsts`, `tls-impersonate`, `exclude`, …                                                                                                                                              |
+| Performance        | `threads`, `rate-limit`, `rate-limit-minute`, `max-host-error`, `retries`, `timeout`, `delay`, `response-size-to-save`, `response-size-to-read`, …                                                                                                                                                                                                                                         |
+
+The catalogue is generated from httpx's own flags; `reconctl engine get httpx` prints each with its description.
+
+## What it contributes
+
+For each endpoint: URL, status, title, server, technologies, content type, redirect location, response time, TLS details, CNAME, ASN and CDN/WAF detection. A target whose last probe answered over HTTP counts as live, which is what `reconctl target list --live` selects. `reconctl ping` checks the same reachability for one host on demand, without a sweep.
+
+```bash
+reconctl discover --host app.example.com --engine naabu --engine httpx
+reconctl ping app.example.com
+```
+
+
+
+---
+url: /recon/reference/engines/tlsx.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# tlsx
+
+TLS certificate and configuration prober. tlsx reads what each endpoint's handshake says about its certificate and protocol.
+
+|                 |                                                                   |
+| --------------- | ----------------------------------------------------------------- |
+| Kind            | Discovery                                                         |
+| Accepts         | Endpoints                                                         |
+| Emits           | Observations on the target                                        |
+| Install         | `reconctl engine install tlsx`                                    |
+| Version         | `>=1.3.0`                                                         |
+| Default profile | `default`                                                         |
+| Upstream        | [projectdiscovery/tlsx](https://github.com/projectdiscovery/tlsx) |
+
+## Default profile
+
+Certificate posture: identity, validity and the negotiated parameters, flagging expired, self-signed, mismatched and untrusted certificates.
+
+```json
+{ "expired": true, "self-signed": true, "mismatched": true, "untrusted": true, "timeout": 10, "concurrency": 50 }
+```
+
+The display probes (`san`, `cn`, …) are deliberately unset. They select columns for tlsx's text output, recon reads its JSON (which carries every one of those fields anyway), and combining them with other probes makes tlsx refuse to start.
+
+## Options
+
+| Section          | Key           | Meaning                                                         |
+| ---------------- | ------------- | --------------------------------------------------------------- |
+| Certificate data | `san`         | Collect the certificate's SAN entries                           |
+|                  | `cn`          | Collect the certificate's common name                           |
+|                  | `so`          | Collect the subject organisation                                |
+|                  | `tls-version` | Report the negotiated protocol version                          |
+|                  | `cipher`      | Report the negotiated cipher suite                              |
+|                  | `hash`        | Report the certificate fingerprint                              |
+|                  | `jarm`        | Compute the JARM fingerprint; costs an extra handshake per host |
+|                  | `expired`     | Flag expired certificates                                       |
+|                  | `self-signed` | Flag self-signed certificates                                   |
+|                  | `mismatched`  | Flag certificates whose name does not match the host            |
+|                  | `revoked`     | Check revocation status                                         |
+|                  | `untrusted`   | Flag certificates that do not chain to a trusted root           |
+| Connection       | `port`        | Ports to probe when the input carries none                      |
+|                  | `min-version` | Lowest protocol version to offer                                |
+|                  | `max-version` | Highest protocol version to offer                               |
+| Performance      | `timeout`     | Seconds to wait for a handshake                                 |
+|                  | `retries`     | Retries per host                                                |
+|                  | `concurrency` | Hosts probed in parallel                                        |
+|                  | `rate-limit`  | Handshakes per second                                           |
+
+## What it contributes
+
+The certificate and handshake details for each TLS endpoint as observations on the target, including whether the certificate is expired, self-signed, mismatched or untrusted.
+
+```bash
+reconctl discover --host app.example.com --engine naabu --engine tlsx
+```
+
+
+
+---
+url: /recon/reference/engines/katana.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# katana
+
+Web crawler. katana finds endpoints that are not linked from the root, so scans see more of an application than its front page.
+
+|                 |                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------- |
+| Kind            | Discovery                                                                           |
+| Accepts         | Live origins — targets that already answered over HTTP, supplied from the inventory |
+| Emits           | Endpoints                                                                           |
+| Install         | `reconctl engine install katana`                                                    |
+| Version         | `>=1.7.0`                                                                           |
+| Default profile | `default`                                                                           |
+| Upstream        | [projectdiscovery/katana](https://github.com/projectdiscovery/katana)               |
+
+katana's input comes from the inventory rather than an earlier engine: it crawls origins that have already answered over HTTP, so it needs no predecessor in the chain.
+
+## Default profile
+
+Shallow, bounded crawl. Depth and duration are both capped: this fetches real pages from live services, and an unbounded crawl of a large site is indistinguishable from a load test.
+
+```json
+{
+  "depth": 2, "field-scope": "rdn", "concurrency": 10, "rate-limit": 20,
+  "timeout": 10, "crawl-duration": 60, "max-pages": 200
+}
+```
+
+`field-scope: rdn` keeps the crawl on the target's registered domain.
+
+## Options
+
+| Section     | Key                | Meaning                                               |
+| ----------- | ------------------ | ----------------------------------------------------- |
+| Scope       | `depth`            | How many links deep to follow                         |
+|             | `field-scope`      | What counts as in scope                               |
+|             | `crawl-scope`      | Regular expressions a URL must match to be crawled    |
+|             | `crawl-out-scope`  | Regular expressions that exclude a URL                |
+|             | `no-scope`         | Crawl outside the target domain. Rarely what you want |
+|             | `js-crawl`         | Parse JavaScript files for endpoints                  |
+| Performance | `concurrency`      | Parallel fetches                                      |
+|             | `parallelism`      | Hosts crawled at once                                 |
+|             | `rate-limit`       | Requests per second                                   |
+|             | `timeout`          | Seconds to wait for a response                        |
+|             | `crawl-duration`   | Seconds before the crawl is cut short                 |
+|             | `max-pages`        | Pages to fetch per host                               |
+| Output      | `extension-filter` | File extensions to ignore                             |
+|             | `match-regex`      | Only report URLs matching these expressions           |
+|             | `filter-regex`     | Drop URLs matching these expressions                  |
+
+Getting scope wrong is how a crawl ends up on somebody else's site, which is why `no-scope` is off and the default is the registered domain.
+
+## What it contributes
+
+Each URL found, with its method, status and title, becomes an endpoint for the rest of the sweep, so httpx probes it and endpoint-driven scans such as nuclei see it.
+
+```bash
+reconctl discover --selector 'tier=frontend' --engine katana
+reconctl discover --host app.example.com --engine katana --override '{"katana":{"depth":3}}'
+```
+
+
+
+---
+url: /recon/index.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+Outside-in scanning · inside-out compliance
+
+# Know what an attacker sees and whether it is fixed.
+
+recon keeps one inventory of internet-facing hosts and cloud accounts current with discovery, checks it with nuclei, Trivy, Prowler and CIS benchmarks, and tracks every finding until it is resolved or deliberately accepted.
+
+[Quick start](/recon/guide/quick-start)[Read the guide](/recon/guide/)
+
+reconctl
+
+````
+$reconctl target create host=app.example.com class=non-prod$reconctl scan --host app.example.com --profile safe# discovery → nuclei safe profile → findings$reconctl finding-state list --status open$reconctl mute preview accepted-open-redirect
+````
+
+nucleiscan
+
+trivyscan
+
+prowlerscan
+
+inspecscan
+
+subfinderdiscovery
+
+dnsxdiscovery
+
+naabudiscovery
+
+httpxdiscovery
+
+tlsxdiscovery
+
+katanadiscovery
+
+nucleiscan
+
+trivyscan
+
+prowlerscan
+
+inspecscan
+
+subfinderdiscovery
+
+dnsxdiscovery
+
+naabudiscovery
+
+httpxdiscovery
+
+tlsxdiscovery
+
+katanadiscovery
+
+nucleiscan
+
+trivyscan
+
+prowlerscan
+
+inspecscan
+
+subfinderdiscovery
+
+dnsxdiscovery
+
+naabudiscovery
+
+httpxdiscovery
+
+tlsxdiscovery
+
+katanadiscovery
+
+nucleiscan
+
+trivyscan
+
+prowlerscan
+
+inspecscan
+
+subfinderdiscovery
+
+dnsxdiscovery
+
+naabudiscovery
+
+httpxdiscovery
+
+tlsxdiscovery
+
+katanadiscovery
+
+How it works
+
+## Discovery feeds the inventory, the inventory feeds the scanners
+
+Hosts are resolved, port-scanned and probed before anything is scanned. Cloud scopes have no address, so they go straight to the provider-native engines. Every result lands as an OCSF finding and a current state per resource.
+
+Two directions
+
+## Check the surface and the account behind it
+
+[Outside-in### What an unauthenticated attacker reaches
+
+nuclei checks TLS, headers, cookies, redirects, exposed control planes and cloud metadata against every endpoint discovery found. Trivy covers images, repositories and directories.
+
+](/recon/guide/scanning)[Inside-out### Whether the account behind it is configured correctly
+
+Prowler runs provider-native checks and CINC Auditor runs CIS benchmarks against provider contexts, reading the cloud’s own APIs with credentials recon never handles.
+
+](/recon/guide/compliance)
+
+Built for triage
+
+## From a scan result to a decision
+
+[### One inventory, curated and observed
+
+Every host and cloud scope is a classified, tagged target. Operators own the curated fields; discovery owns what it observed, so neither overwrites the other.
+
+Learn more →](/recon/guide/inventory)[### Discovery that surfaces drift
+
+New hosts arrive as unclassified with the safe profile — a review queue, not a surprise.
+
+Learn more →](/recon/guide/discovery)[### Fixed, not just unseen
+
+Passing checks are recorded per resource, so a later run can say which findings it resolved.
+
+Learn more →](/recon/guide/resources)[### Mute rules with visible reach
+
+Select by check, resource, tag, severity or target, narrow with CEL over the OCSF finding, and preview what a rule would hide before saving it.
+
+Learn more →](/recon/guide/muting)[### Insights in Mission Control
+
+Current finding states sync as stable insights on the config item they are about — never guessed when an identity is ambiguous.
+
+Learn more →](/recon/guide/mission-control)[### CLI and API are one surface
+
+Every reconctl command is also a REST operation with an OpenAPI description.
+
+Learn more →](/recon/reference/http-api)
+
+## Scan your first target in five steps
+
+Add a host, discover it, run the safe profile, read what is still open and accept what you mean to — in the UI or on the CLI.
+
+[Start the quick start](/recon/guide/quick-start)
+
