@@ -28,6 +28,8 @@
 - [trivy](/recon/reference/engines/trivy.md): Vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories.
 - [osv-scanner](/recon/reference/engines/osv-scanner.md): Known vulnerabilities in the dependencies a git repository pins, from the OSV database.
 - [scorecard](/recon/reference/engines/scorecard.md): How a repository is maintained, scored by OpenSSF Scorecard.
+- [github](/recon/reference/engines/github.md): The Dependabot, code scanning and secret scanning alerts GitHub holds about a repository.
+- [repomap](/recon/reference/engines/repomap.md): Vulnerable container images a git repository uses, and why its vulnerable Go modules are there.
 - [prowler](/recon/reference/engines/prowler.md): Provider-native cloud security and compliance checks against provider contexts, pinned to one reviewed Prowler commit.
 - [inspec](/recon/reference/engines/inspec.md): CIS benchmarks against GCP projects with CINC Auditor, the licence-free build of Chef InSpec.
 - [subfinder](/recon/reference/engines/subfinder.md): Passive subdomain enumeration that finds new hostnames under the configured zones without touching them.

@@ -1253,14 +1253,16 @@ Each engine describes its own options, grouped into sections, and those descript
 
 ## Scan engines
 
-| Engine                                                 | Targets                                              | Install                                                           | Default profile           | Reports passes | Risk                      |
-| ------------------------------------------------------ | ---------------------------------------------------- | ----------------------------------------------------------------- | ------------------------- | :------------: | ------------------------- |
-| [nuclei](/recon/reference/engines/nuclei.md)           | Endpoints found by discovery                         | Linked into `reconctl`; needs the template corpus                 | `safe`                    |       no       | Intrusive when DAST is on |
-| [trivy](/recon/reference/engines/trivy.md)             | Provider contexts: images, repositories, directories | `engine install` (GitHub release) or `PATH`                       | `image-vulnerabilities`   |       no       | Always safe               |
-| [osv-scanner](/recon/reference/engines/osv-scanner.md) | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs `git`          | `repository-dependencies` |       no       | Always safe               |
-| [scorecard](/recon/reference/engines/scorecard.md)     | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs a GitHub token | `all-checks`              |       yes      | Always safe               |
-| [prowler](/recon/reference/engines/prowler.md)         | Provider contexts for 23 providers                   | `pipx` from a pinned commit; `PATH` only                          | `gcp-cis-5-0-gcp`         |       yes      | Always safe               |
-| [inspec](/recon/reference/engines/inspec.md)           | GCP projects listed on `gcp` provider contexts       | `engine install` (system-wide, sudo) or `PATH`                    | `gcp-cis`                 |       yes      | Always safe               |
+| Engine                                                 | Targets                                              | Install                                                                                           | Default profile           |   Reports passes  | Risk                      |
+| ------------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------- | :---------------: | ------------------------- |
+| [nuclei](/recon/reference/engines/nuclei.md)           | Endpoints found by discovery                         | Linked into `reconctl`; needs the template corpus                                                 | `safe`                    |         no        | Intrusive when DAST is on |
+| [trivy](/recon/reference/engines/trivy.md)             | Provider contexts: images, repositories, directories | `engine install` (GitHub release) or `PATH`                                                       | `image-vulnerabilities`   |         no        | Always safe               |
+| [osv-scanner](/recon/reference/engines/osv-scanner.md) | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs `git`                                          | `repository-dependencies` |         no        | Always safe               |
+| [scorecard](/recon/reference/engines/scorecard.md)     | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs a GitHub token                                 | `all-checks`              |        yes        | Always safe               |
+| [github](/recon/reference/engines/github.md)           | Provider contexts: git repositories on github.com    | Part of `reconctl`; needs a GitHub token                                                          | `security-alerts`         |         no        | Always safe               |
+| [repomap](/recon/reference/engines/repomap.md)         | Provider contexts: git repositories                  | `engine install` (GitHub release) or `PATH`; needs `git`, and `trivy` or `go` with a GitHub token | `deployed-images`         | clean images only | Always safe               |
+| [prowler](/recon/reference/engines/prowler.md)         | Provider contexts for 23 providers                   | `pipx` from a pinned commit; `PATH` only                                                          | `gcp-cis-5-0-gcp`         |        yes        | Always safe               |
+| [inspec](/recon/reference/engines/inspec.md)           | GCP projects listed on `gcp` provider contexts       | `engine install` (system-wide, sudo) or `PATH`                                                    | `gcp-cis`                 |        yes        | Always safe               |
 
 **Reports passes** decides whether a finding can resolve when a later run no longer reports it; see [Resources and finding states](/recon/guide/resources.md#when-silence-counts).
 
@@ -1498,7 +1500,7 @@ Checks every dependency a repository's lockfiles and manifests pin against the [
 | Version         | `>=2.0.0`                                                                                                              |
 | Default profile | `repository-dependencies`                                                                                              |
 | Reports passes  | No                                                                                                                     |
-| Risk            | Always safe. Package names and versions are sent to osv.dev                                                            |
+| Risk            | Always safe. Package names, versions and advisory ids are sent to osv.dev                                              |
 | Upstream        | [google.github.io/osv-scanner](https://google.github.io/osv-scanner/)                                                  |
 
 ## Targets
@@ -1522,7 +1524,21 @@ An `osv-scanner.toml` in the repository is honoured, so vulnerabilities its owne
 
 ## What it records
 
-One finding per advisory and package, filed under the CVE, else the GHSA, else the OSV id. Every other id is kept as an `alias:` tag, which is how [`reconctl vulnerability list`](/recon/guide/resources.md#one-vulnerability-several-engines) recognises the same advisory from another engine. An advisory that nobody has rated is `unknown`, not low.
+One finding per advisory and package, filed under the CVE, else the GHSA, else the OSV id. Every other id is kept as an `alias:` tag, which is how [`reconctl vulnerability list`](/recon/guide/resources.md#one-vulnerability-several-engines) recognises the same advisory from another engine.
+
+### Severity
+
+The severity is the first of these that exists, and the `severity-source:` tag says which:
+
+| Tag                        | Where it is from                                                                                                                                |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `severity-source:advisory` | The rating the advisory's own database gave it                                                                                                  |
+| `severity-source:cvss`     | The CVSS score osv-scanner computed for the advisory, or the score of its CVSS vectors                                                          |
+| `severity-source:GHSA-…`   | The rating or CVSS score in the GitHub record of the same advisory, else its CVE record, else its Bitnami record, looked up in OSV's public API |
+
+When several engines report one vulnerability, the merged row shows the worst rating, except that a Bitnami rating counts only if no other engine rated it.
+
+The lookup is there because some databases, Go's among them, publish no severity. Only the advisory's id is sent. An advisory nobody has rated is `unknown`, not low, and so is one whose lookup failed or whose CVSS vector cannot be read. The run log says how many stay unknown, and a failed lookup does not fail the scan.
 
 
 
@@ -1536,34 +1552,217 @@ url: /recon/reference/engines/scorecard.md
 
 Runs [OpenSSF Scorecard](https://scorecard.dev/): whether changes are reviewed, workflows hold more permission than they need, dependencies are pinned and releases are signed.
 
-|                 |                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------- |
-| Kind            | Scan                                                                                                 |
-| Targets         | Provider contexts whose provider is `git-repository`, on the default branch or at a `commit`         |
-| Install         | `reconctl engine install scorecard` (checksummed GitHub release), or a `scorecard` already on `PATH` |
-| Version         | `>=5.0.0`                                                                                            |
-| Default profile | `all-checks`                                                                                         |
-| Reports passes  | Yes                                                                                                  |
-| Risk            | Always safe. The repository and its settings are read through the GitHub API                         |
-| Upstream        | [scorecard.dev](https://scorecard.dev/)                                                              |
+|                   |                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Kind              | Scan                                                                                                              |
+| Targets           | Provider contexts whose provider is `git-repository`, on the default branch or at a `commit`                      |
+| Install           | `reconctl engine install scorecard` (checksummed GitHub release), or a `scorecard` already on `PATH`              |
+| Version           | `>=5.0.0`                                                                                                         |
+| Built-in profiles | `all-checks` (default), `published-score`                                                                         |
+| Reports passes    | Yes                                                                                                               |
+| Risk              | Always safe. The repository and its settings are read through the GitHub API, or from OpenSSF's published results |
+| Upstream          | [scorecard.dev](https://scorecard.dev/)                                                                           |
 
 ## Credentials
 
-Most checks read GitHub's API, so a token is required: set `GITHUB_AUTH_TOKEN` in the environment recon runs in. Without one the scan is refused rather than run into the anonymous rate limit.
+Scoring a repository yourself (`source: local`) reads GitHub's API, so a token is required: set `GITHUB_AUTH_TOKEN` in the environment recon runs in. Without one the scan is refused rather than run into the anonymous rate limit.
 
 A target that names a `branch` or `tag` is refused, because Scorecard cannot score one.
 
+## Published results
+
+OpenSSF scores many public GitHub repositories itself and publishes the results. `source: published`, or the `published-score` profile, reads that result instead of running Scorecard. It needs no token, and Scorecard does not have to be installed.
+
+```bash
+reconctl scan --engine scorecard --profile published-score --id acme-api
+```
+
+- A published result can be days old. Its date and commit are in the run log and on each finding.
+- It usually leaves out some checks. The run log names them, and they count as checks that did not run.
+- A target that names a full 40-character `commit` gets the result for that commit. One that names a `branch`, a `tag` or a shortened commit is refused, because a result cannot be matched to it.
+- A repository OpenSSF has not assessed is an error that says so. Names are matched with their exact capitals.
+
+The two sources never stand in for each other: a local run that fails is a failed run. They do share one history per repository, so a check that passes in an older published result resolves a finding from an earlier local run.
+
 ## Options
 
-| Key      | What it does                                                                          |
-| -------- | ------------------------------------------------------------------------------------- |
-| `checks` | Run only these checks. Empty runs all of them, which is what an aggregate score needs |
+| Key      | What it does                                                                                |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `source` | `local` (the default) runs Scorecard. `published` reads the result OpenSSF already computed |
+| `checks` | Run only these checks. Empty runs all of them except `Webhooks`                             |
+
+`Webhooks` checks that the repository's webhooks have a secret. It is experimental in Scorecard, so it runs only when it is named, and it needs a token that may read the repository's webhooks. Published results do not include it.
 
 ## What it records
 
 Each check scores out of ten. Ten is a pass, which resolves an earlier finding; anything lower is a finding, at the severity Scorecard's documentation gives that check. A check Scorecard could not evaluate is neither.
 
+Each finding's evidence says which source, date and commit the score is from, and lists the details Scorecard gave, such as the file and line of an unpinned action. Warnings come first. At most 100 details or 32 KB are kept, and `omitted` counts the rest.
+
+When a run covers several repositories and a check ran on only some of them, the run does not report a pass rate, and an open finding it does not mention stays open.
+
 The scores themselves, passes included, are in the run's `scorecard-<target>.json` artifact.
+
+
+
+---
+url: /recon/reference/engines/github.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# github
+
+Reads the security alerts GitHub itself keeps: vulnerable dependencies from Dependabot, results that CodeQL and other tools sent to code scanning, and credentials that secret scanning found.
+
+It does not clone or examine the code. An alert that was fixed or dismissed on GitHub is not reported, and an earlier finding for it is closed.
+
+|                 |                                                                                            |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| Kind            | Scan                                                                                       |
+| Targets         | Provider contexts whose provider is `git-repository`, on github.com, on the default branch |
+| Install         | Nothing to install. The engine is part of recon                                            |
+| Default profile | `security-alerts`                                                                          |
+| Reports passes  | No, only what GitHub has marked as fixed                                                   |
+| Risk            | Always safe. Alerts are read through the GitHub API                                        |
+| Upstream        | [GitHub code security](https://docs.github.com/en/code-security)                           |
+
+## Credentials
+
+A token is required, and the scan is refused before any request without one. It is read from the first of `GITHUB_AUTH_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN` and `GH_AUTH_TOKEN` that is set in the environment recon runs in. If that variable holds several tokens separated by commas, the first is used. A GitHub App key in `GITHUB_APP_KEY_PATH` is not supported: set an installation token instead.
+
+| Token        | What it needs                                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fine-grained | Read access to **Dependabot alerts**, **Code scanning alerts** and **Secret scanning alerts** on the repository. **Metadata** read is included with these |
+| Classic      | `security_events`, or `repo` for a private repository                                                                                                     |
+
+The token's owner must also be allowed to see the alerts. Leave a type out of `alerts` if the token should not read it.
+
+## Targets
+
+The repository is named by an `https://github.com/owner/name` or `git@github.com:owner/name` URL. Other hosts, including GitHub Enterprise Server, are refused, and so is a URL that carries a password.
+
+Alerts describe the default branch, so a target that names a `tag`, a `commit` or any other `branch` is refused.
+
+## Options
+
+| Key      | What it does                                                                                    |
+| -------- | ----------------------------------------------------------------------------------------------- |
+| `alerts` | Read only these alerts: `dependabot`, `code-scanning`, `secret-scanning`. Empty reads all three |
+
+## What it records
+
+Only open alerts are findings. See [closed alerts](#closed-alerts) for the rest.
+
+| Alert           | Filed under                                                                                                                                         | Severity                                                                                                                       |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Dependabot      | The CVE, or the GHSA when there is none. Other ids are aliases, so an advisory that Trivy or OSV-Scanner also reports is shown as one vulnerability | The advisory's                                                                                                                 |
+| Code scanning   | The tool and the rule, such as `CodeQL/js/xss`                                                                                                      | The rule's security severity. A rule without one uses its level: `error` is high, `warning` medium, `note` low and `none` info |
+| Secret scanning | `secret-scanning/` and the secret type                                                                                                              | Always high, because GitHub does not rate secrets                                                                              |
+
+A Dependabot advisory that is open in several manifests is one finding for each, with its package, manifest and vulnerable versions. GitHub reports the range of versions that is affected, not the version that is installed.
+
+A secret scanning finding links to the alert and its locations, and says whether the credential is still active and whether push protection was bypassed. The secret itself is never stored: GitHub is asked to leave it out, and it is dropped if it is sent anyway.
+
+OpenSSF Scorecard can upload its results to code scanning. Those alerts are skipped and counted in the log, because the [scorecard](/recon/reference/engines/scorecard.md) engine reports them.
+
+## Closed alerts
+
+Alerts closed in the last year are read too, so that an earlier finding does not stay open after GitHub has closed it. Alerts closed longer ago are left out, to limit the requests and the history recon stores.
+
+| On GitHub                                                                                                              | In recon                                                                             |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Fixed, or a secret resolved as revoked                                                                                 | Resolved                                                                             |
+| Dismissed by a person, or a secret resolved for any other reason, such as a false positive, won't fix or used in tests | Muted                                                                                |
+| Dismissed automatically by a Dependabot rule                                                                           | Not reported by this engine, and not muted: another engine's report of it stays open |
+
+Several alerts can share one check: an advisory in two manifests, a rule that matches in two files, or two secrets of one type. The check stays open while any of them is open, and is muted if any of the rest was dismissed.
+
+A vulnerability a person dismissed on GitHub is shown as muted even if another engine still reports it, because recon shows one row for both.
+
+If a finding was closed more than a year before the next scan, it is not closed this way.
+
+## When a type does not run
+
+If GitHub says a feature is turned off for the repository, or that no code scanning results were ever uploaded, that type did not run. It is logged and counted as an error in the run's statistics, not as a clean result, and its earlier findings are left as they were. GitHub sometimes gives the same "not found" answer when the token lacks access, and the log shows its wording.
+
+The run fails when:
+
+- The token is refused. The message names the permission it needs.
+- A list stops part way.
+- A rate limit lasts more than two minutes, or does not lift after three waits.
+- No type ran on a repository.
+
+
+
+---
+url: /recon/reference/engines/repomap.md
+---
+
+> For AI agents: the complete documentation index is available at /recon/llms.txt, the full documentation bundle is available at /recon/llms-full.txt.
+
+# repomap
+
+Follows a repository to what it runs on. It finds the container images named in Dockerfiles and Kubernetes manifests and scans them, which [trivy](/recon/reference/engines/trivy.md) does only for an image a target names. For an open Dependabot alert on a Go module, it says what imports the module and which version to move to.
+
+|                 |                                                                                                                                                  |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Kind            | Scan                                                                                                                                             |
+| Targets         | Provider contexts whose provider is `git-repository`                                                                                             |
+| Install         | `reconctl engine install repomap` (checksummed GitHub release), or a `repomap` already on `PATH`. Needs `git`, and what the chosen scanners need |
+| Version         | `>=0.7.0`                                                                                                                                        |
+| Default profile | `deployed-images`                                                                                                                                |
+| Reports passes  | Only for an image it scanned and found clean                                                                                                     |
+| Risk            | Always safe. The repository is only read. Images are read from their registries                                                                  |
+| Upstream        | [github.com/flanksource/repomap](https://github.com/flanksource/repomap)                                                                         |
+
+## Targets
+
+The same `git-repository` targets [osv-scanner](/recon/reference/engines/osv-scanner.md) and [scorecard](/recon/reference/engines/scorecard.md) scan. recon fetches the revision without history, checks it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+
+```bash
+reconctl engine install repomap trivy
+reconctl target create kind=provider-context id=acme-api provider=git-repository credentialMode=ambient \
+    class=public 'arguments={"repository":"https://github.com/acme/api"}'
+reconctl scan --engine repomap --id acme-api
+```
+
+## Options
+
+`scanners` says what to look for. At least one is required.
+
+| Scanner        | What it does                                                                                                                                                                  | What it needs                                                                                          |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `images`       | Scans every image in a Dockerfile `FROM`, or in a container of a Pod, Deployment, StatefulSet, DaemonSet, ReplicaSet, Job or CronJob, and looks for a newer tag that fixes it | `trivy`, and registry credentials in the Docker configuration for private images                       |
+| `dependencies` | Reads the open Dependabot alerts on Go modules, checks them against this revision, and explains each one                                                                      | A GitHub repository, `go`, and a token in `GITHUB_TOKEN` or `GH_TOKEN` that may read Dependabot alerts |
+
+Everything a scanner needs is checked before the repository is fetched. The `trivy` it uses is the one beside `repomap`, where `reconctl engine install` puts both, and otherwise the one on `PATH`.
+
+The built-in profiles are `deployed-images`, which runs `images`, and `go-dependency-fixes`, which runs `dependencies`.
+
+## What it records
+
+**Images.** One finding per vulnerable image, however many files use it, because the fix is one new tag. Its check is `vulnerable-image/<name>`, without the tag, and its severity is that of the worst vulnerability. The description lists every CVE and every place the image is used. The CVEs are not reported one by one: the same CVE in a base image and in the repository's `go.mod` are two problems with two fixes, and [`reconctl vulnerability list`](/recon/guide/resources.md#one-vulnerability-several-engines) would show them as one. To list an image's CVEs separately, scan it with trivy as a `container-image` target.
+
+**Dependencies.** One finding per advisory and module, filed under the CVE, else the GHSA, with the other id as an `alias:` tag, so it joins what other engines report about the same advisory. An alert already fixed in the revision that was scanned is not reported. An import chain shows that a package is imported, not that the vulnerable function is called.
+
+An outdated dependency or image with no known vulnerability is not a finding.
+
+## What it could not check
+
+An image that cannot be pulled, a base image set by a build argument with no default, and a manifest that is not valid YAML, such as a Helm template, are counted as errors on the scan and named in its log. They are neither findings nor passes.
+
+A dependency that could not be checked is counted and named the same way, and that scan then treats none of the repository's advisories as fixed.
+
+The scan fails when none of the images could be scanned, or none of the dependencies could be checked, such as with a token that may not read Dependabot alerts.
+
+An image finding is resolved by a later scan that finds every use of that image clean. If the image is removed from the repository instead, the finding stays open and is no longer updated.
+
+## What it does not cover
+
+- Images set in the `values` of a Flux `HelmRelease` or in a Helm chart.
+- npm and pnpm alerts. For those repomap runs the package manager inside the checkout, where npm sends the GitHub token to a registry if the repository's own `.npmrc` asks it to.
+- GitHub Actions on mutable refs, which [scorecard](/recon/reference/engines/scorecard.md) reports.
 
 
 
@@ -1631,14 +1830,70 @@ Providers with authentication methods recon knows how to configure:
 
 Secret values are write-only: they are accepted on create and update and never returned. A connection reference points at a connection managed in Mission Control rather than copying its secret.
 
+## GitHub
+
+### The workflow scan needs zizmor
+
+One of Prowler's 28 GitHub checks, `githubactions_workflow_security_scan`, clones each repository and runs [zizmor](https://docs.zizmor.sh/) over its workflows. Prowler does not install zizmor. The recon image includes zizmor 1.24.1, the version Prowler's own image uses; anywhere else, install it on the `PATH` recon runs with:
+
+```bash
+pipx install zizmor==1.24.1
+zizmor --version
+```
+
+Every other check works without it, so `reconctl doctor` does not ask for it.
+
+When a profile selects this check and zizmor is missing, the run's log has a line starting `NOT RUN:`, the check counts as an error in the run's stats, and nothing is recorded as passed. To leave the check out on purpose, set `no-github-actions: true` in the profile.
+
+Prowler reports a repository it could not clone or scan as passed. recon reads Prowler's log to tell the two apart: it drops that pass, counts it as an error and names the repository. If the log doesn't say which repository failed, recon drops the pass for all of them. To see those messages recon runs Prowler with `log-level: WARNING` when the profile asks for less. One case stays invisible: when zizmor starts, fails and prints no output, Prowler logs nothing at that level and reports a pass.
+
+A workflow finding is resolved when a later run scans that repository and no longer reports it. A run that did not scan it, or whose profile sets `exclude-workflows`, leaves earlier workflow findings as they were.
+
+### Token permissions
+
+Prowler documents these for a fine-grained personal access token or a GitHub App. All of them are read-only.
+
+| Scope        | Permission        | Checks that need it                                                                                                                                |
+| ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository   | Administration    | Branch protection, secret scanning, the repository's default workflow permissions                                                                  |
+| Repository   | Contents          | `SECURITY.md` and `CODEOWNERS`                                                                                                                     |
+| Repository   | Metadata          | All of them; GitHub grants it automatically                                                                                                        |
+| Repository   | Dependabot alerts | `repository_dependency_scanning_enabled`                                                                                                           |
+| Organization | Administration    | Required MFA, repository creation, default repository permission, the organization's default workflow permissions, Actions approving pull requests |
+| Organization | Members           | Organization membership                                                                                                                            |
+| Account      | Email addresses   | None; it verifies the user's email. Fine-grained tokens only, and optional                                                                         |
+
+Organization permissions only appear on a fine-grained token when its resource owner is the organization. An OAuth app token needs the `repo`, `read:org`, `admin:org` and `read:user` scopes; `admin:org` is what the two organization Actions checks need.
+
+`repository_branch_delete_on_merge_enabled` reports `MANUAL` with these permissions, because GitHub only returns that setting to a token that can write repository administration. Prowler advises against granting that.
+
+Prowler's documentation gives no permission for the workflow scan, push protection, immutable releases, the verified badge or repository deletion. The workflow scan clones over HTTPS with the same token, so a private repository needs Contents.
+
+### Which profile to use
+
+`github-organization` runs all 28 checks. The CIS GitHub benchmark profiles, `github-cis-1-0-github` and `github-cis-1-2-0-github`, run 22, and those cover 22 of the benchmark's 120 controls; the other 98 have no Prowler check. These six checks are in neither benchmark:
+
+- `githubactions_workflow_security_scan`
+- `repository_secret_scanning_push_protection_enabled`
+- `repository_immutable_releases_enabled`
+- `repository_default_workflow_permissions_read_only`
+- `organization_default_workflow_permissions_read_only`
+- `organization_actions_pull_request_approval_disabled`
+
+```bash
+reconctl scan --engine prowler --id acme-github --profile github-organization
+```
+
 ## Profiles
 
-One built-in profile per compliance framework and provider Prowler ships, named `<provider>-<compliance id>` with everything but letters and digits turned into dashes. The default, `gcp-cis-5-0-gcp`, runs `compliance: [cis_5.0_gcp]` against `provider: gcp`; others include `alibabacloud-cis-2-0-alibabacloud` and `alibabacloud-dora-2022-2554`.
+`github-organization` runs every GitHub check. The rest are generated: one built-in profile per compliance framework and provider Prowler ships, named `<provider>-<compliance id>` with everything but letters and digits turned into dashes. The default, `gcp-cis-5-0-gcp`, runs `compliance: [cis_5.0_gcp]` against `provider: gcp`; others include `alibabacloud-cis-2-0-alibabacloud` and `alibabacloud-dora-2022-2554`.
 
 ```bash
 reconctl profile list --engine prowler
 reconctl template list --engine prowler
 ```
+
+Most frameworks have controls that no Prowler check covers. The profile preview says how many of a framework's controls have an automated check, and a clean run says nothing about the others.
 
 The option schema is generated per provider from Prowler's own command-line arguments, so the Profiles form only offers the flags the chosen provider accepts. Severity is an include-list, and checks can be narrowed by service, check id or compliance framework.
 
