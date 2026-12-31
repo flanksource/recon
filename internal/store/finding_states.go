@@ -158,6 +158,25 @@ WHERE finding_states.resource_id = r.id
                  AS covered(provider, scope)
       WHERE covered.provider = r.provider AND covered.scope = r.scope)`
 
+// resolveEvaluatedSQL closes what a run judged as a whole and did not restate:
+// open checks on a resource under a prefix the engine says it fully evaluated.
+const resolveEvaluatedSQL = `
+UPDATE finding_states SET
+    status       = 'resolved',
+    reason       = 'not-reported',
+    resolved_at  = CAST(@at AS timestamptz),
+    last_seen    = CAST(@at AS timestamptz),
+    last_scan_id = CAST(@scan AS uuid),
+    finding_id   = NULL,
+    updated_at   = now()
+FROM unnest(CAST(@resources AS uuid[]), CAST(@checks AS text[])) AS evaluated(resource_id, prefix)
+WHERE finding_states.resource_id = evaluated.resource_id
+  AND starts_with(finding_states.check_id, evaluated.prefix)
+  AND finding_states.status IN ('open', 'manual')
+  AND finding_states.engine = CAST(@engine AS text)
+  AND finding_states.last_scan_id <> CAST(@scan AS uuid)
+  AND CAST(@at AS timestamptz) >= finding_states.last_seen`
+
 // markAbsentSQL records a resource a covering run no longer sees.
 //
 // It runs after resolveAbsentSQL, which reads resources.last_scan_id to tell a
@@ -264,7 +283,12 @@ func reconcileFindingStates(db *gorm.DB, options reconcileOptions) error {
 		return err
 	}
 
-	// 5 and 6. What a run entitled to say so no longer sees. Skipped entirely
+	// 5. What the engine says it judged in full and did not restate.
+	if err := resolveEvaluated(db, options); err != nil {
+		return err
+	}
+
+	// 6 and 7. What a run entitled to say so no longer sees. Skipped entirely
 	// for a run that did not finish, or for an engine with no verdict to report
 	// — the single guard against a truncated run mass-resolving an estate.
 	if !options.Terminal || !options.PassRecorded {
@@ -317,6 +341,35 @@ func verdicts(options reconcileOptions) (passes, suppressed resourceChecks) {
 		}
 	}
 	return passes, suppressed
+}
+
+func resolveEvaluated(db *gorm.DB, options reconcileOptions) error {
+	if !options.Terminal {
+		return nil
+	}
+	var evaluated resourceChecks
+	for _, resource := range options.Resources {
+		id, known := options.IDs[resource.Key()]
+		if !known {
+			continue
+		}
+		for _, prefix := range resource.Evaluated {
+			if prefix == "" {
+				return fmt.Errorf("resolve evaluated checks for %s: %s names an empty prefix", options.ScanID, resource.UID)
+			}
+			evaluated.add(id, prefix)
+		}
+	}
+	if evaluated.empty() {
+		return nil
+	}
+	if err := db.Exec(resolveEvaluatedSQL, map[string]any{
+		"scan": options.ScanID, "engine": options.Engine, "at": options.At,
+		"resources": stringArray(evaluated.Resources), "checks": stringArray(evaluated.Checks),
+	}).Error; err != nil {
+		return fmt.Errorf("resolve evaluated checks for %s: %w", options.ScanID, err)
+	}
+	return nil
 }
 
 // verdict is one status the reconciler writes over a set of (resource, check)

@@ -133,6 +133,8 @@ func (s *session) Resource(resource api.Resource) error {
 	}
 	resource.Passed = union(existing.Passed, resource.Passed)
 	resource.Suppressed = union(existing.Suppressed, resource.Suppressed)
+	resource.Evaluated = union(existing.Evaluated, resource.Evaluated)
+	resource.Partial = existing.Partial || resource.Partial
 	s.resources[key] = resource
 	return nil
 }

@@ -64,6 +64,7 @@ var _ = Describe("the statements that reconcile a run into the ledger", func() {
 		"insert verdicts":    insertVerdictSQL,
 		"resolve absent":     resolveAbsentSQL,
 		"mark absent":        markAbsentSQL,
+		"resolve evaluated":  resolveEvaluatedSQL,
 		"upsert checks":      upsertChecksSQL,
 		"read catalogue":     catalogueSQL,
 		"mute states":        muteStatesSQL,

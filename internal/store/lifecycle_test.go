@@ -154,6 +154,38 @@ var _ = Describe("what a run makes true", Ordered, Label("db"), func() {
 		return value
 	}
 
+	Describe("a family of checks the engine judged in full", func() {
+		const rule, sibling, outside = "github/githubactions_unpinned", "github/githubactions_injection", "github/repository_x"
+		evaluated := func(uid string) api.Resource {
+			examined := resource(uid)
+			examined.Evaluated = api.StringList{"github/githubactions_"}
+			return examined
+		}
+
+		BeforeEach(func() {
+			scan(outcome{resources: []api.Resource{resource("api"), resource("web")}, findings: []api.Finding{
+				failure(1, "api", rule), failure(2, "api", sibling), failure(3, "api", outside), failure(4, "web", rule),
+			}})
+		})
+
+		It("closes what is gone, on that resource and in that family only", func() {
+			scan(outcome{resources: []api.Resource{evaluated("api"), resource("web")},
+				findings: []api.Finding{failure(1, "api", sibling)}})
+
+			gone := state("api", rule)
+			Expect(gone.Status).To(Equal(api.StatusResolved))
+			Expect(*gone.Reason).To(Equal(api.ReasonNotReported))
+			Expect(state("api", sibling).Status).To(Equal(api.StatusOpen))
+			Expect(state("api", outside).Status).To(Equal(api.StatusOpen))
+			Expect(state("web", rule).Status).To(Equal(api.StatusOpen))
+		})
+
+		It("closes nothing when the run failed", func() {
+			scan(outcome{phase: api.PhaseFailed, resources: []api.Resource{evaluated("api")}})
+			Expect(state("api", rule).Status).To(Equal(api.StatusOpen))
+		})
+	})
+
 	Describe("a check that fails", func() {
 		It("opens, and carries the evidence", func() {
 			scan(outcome{

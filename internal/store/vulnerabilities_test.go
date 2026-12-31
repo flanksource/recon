@@ -55,6 +55,7 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 		engine, profile, target string
 		phase                   api.Phase
 		found, muted            []advisory
+		partial                 bool
 	}
 
 	// scan finalizes one run an hour after the last and returns when it finished.
@@ -98,9 +99,11 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 		for index := range muted {
 			by["accepted"] = append(by["accepted"], index+1)
 		}
+		examined := repository.Resource(result.target, target(result.target).URL)
+		examined.Partial = result.partial
 		Expect(st.FinalizeScan(ctx, store.FinalizeScanOptions{
 			Scan: row, Findings: findings(result.found), Muted: muted, MutedBy: by,
-			Resources: []api.Resource{repository.Resource(result.target, target(result.target).URL)},
+			Resources: []api.Resource{examined},
 		})).To(Succeed())
 		return finished.Format(time.RFC3339)
 	}
@@ -187,6 +190,14 @@ var _ = Describe("one vulnerability several engines report", Ordered, Label("db"
 			Expect(status()).To(Equal(api.StatusOpen))
 			scan(scanned{engine: "trivy", target: api1, profile: "repository-secrets"})
 			Expect(status()).To(Equal(api.StatusOpen))
+		})
+
+		It("is not resolved by a run that could not look for everything", func() {
+			scan(scanned{engine: "osv-scanner", target: api1})
+			scan(scanned{engine: "trivy", target: api1, partial: true})
+			Expect(status()).To(Equal(api.StatusOpen))
+			scan(scanned{engine: "trivy", target: api1})
+			Expect(status()).To(Equal(api.StatusResolved))
 		})
 	})
 

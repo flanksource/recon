@@ -104,6 +104,12 @@ type Muter interface {
 	Pushdown(PushdownRequest) (Pushdown, error)
 }
 
+// BinaryOptional is implemented by an engine with configurations that never run
+// its binary, so those do not fail for want of it.
+type BinaryOptional interface {
+	NeedsBinary(config map[string]any) bool
+}
+
 // Sink receives everything a run produces.
 //
 // It replaces reading an engine's stdout: nuclei is linked in, so findings

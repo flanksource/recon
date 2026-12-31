@@ -25,6 +25,10 @@ func (e stubEngine) Run(ctx context.Context, _ engines.Run, sink enginescan.Sink
 	return e.run(ctx, sink)
 }
 
+type binaryless struct{ stubEngine }
+
+func (binaryless) NeedsBinary(map[string]any) bool { return false }
+
 // reported is what an adapter hands the sink: a Detection Finding carrying the
 // attributes OCSF requires of every one, and nothing else. Declaring no profile
 // is what a probe of a URL honestly does — it has no cloud account to name.
@@ -125,6 +129,20 @@ var _ = Describe("a scan session", func() {
 	// that is not a valid OCSF finding has to be stopped: storing a half-record
 	// means a consumer reading `finding_info.title` gets nothing and cannot tell
 	// that from a finding that genuinely has no title.
+	It("keeps a resource partial once any report of it was", func() {
+		for _, partial := range []bool{false, true, false} {
+			Expect(current.Resource(api.Resource{Provider: "git", UID: "acme/api", Partial: partial})).To(Succeed())
+		}
+		Expect(current.Resources()).To(HaveLen(1))
+		Expect(current.Resources()[0].Partial).To(BeTrue())
+	})
+
+	It("does not look for a binary the configuration never runs", func() {
+		bin, err := (&Runtime{}).resolveBinary(binaryless{}, nil)
+		Expect(err).ToNot(HaveOccurred())
+		Expect(bin).To(BeEmpty())
+	})
+
 	It("refuses a finding that is not a valid OCSF record", func() {
 		err := current.Run(context.Background(), stubEngine{
 			run: func(_ context.Context, sink enginescan.Sink) error {

@@ -357,7 +357,7 @@ func (r *Runtime) enqueue(
 	// in-process one reports a path nothing can exec. Resolving here rather than
 	// at run time means a missing binary fails the request instead of a queued
 	// scan that starts and immediately dies.
-	bin, err := r.Provisioner.Resolve(spec)
+	bin, err := r.resolveBinary(engine, config)
 	if err != nil {
 		artifacts.Remove()
 		return api.Scan{}, r.failQueuedScan(ctx, row, err)
@@ -474,6 +474,13 @@ func (r *Runtime) execute(
 	result := run.Scan
 	r.mu.Unlock()
 	return result, finishScanTask(scanTask, result)
+}
+
+func (r *Runtime) resolveBinary(engine enginescan.Engine, config map[string]any) (string, error) {
+	if optional, ok := engine.(enginescan.BinaryOptional); ok && !optional.NeedsBinary(config) {
+		return "", nil
+	}
+	return r.Provisioner.Resolve(engine.Spec())
 }
 
 func finishScanTask(scanTask *task.Task, result api.Scan) error {
