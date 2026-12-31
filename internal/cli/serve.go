@@ -139,9 +139,15 @@ func serve(cmd *cobra.Command, config server.Config, dev bool) error {
 		defer close(schedulesDone)
 		registry.RunSchedules(ctx)
 	}()
+	maintenanceDone := make(chan struct{})
+	go func() {
+		defer close(maintenanceDone)
+		maintainGitCache(ctx, scans.GitCache, gitMaintenanceInterval)
+	}()
 	defer func() {
 		cancel()
 		<-schedulesDone
+		<-maintenanceDone
 	}()
 
 	httpServer := &http.Server{

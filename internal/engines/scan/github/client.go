@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+
+	"github.com/flanksource/recon/internal/engines/scan/repository"
 )
 
 const (
@@ -25,21 +27,14 @@ const (
 	secondaryWait = time.Minute
 )
 
-// tokenVariables are the variables a GitHub token is read from, first set wins.
-var tokenVariables = []string{"GITHUB_AUTH_TOKEN", "GITHUB_TOKEN", "GH_TOKEN", "GH_AUTH_TOKEN"}
-
 func token(getenv func(string) string) (string, error) {
-	for _, name := range tokenVariables {
-		// Scorecard takes several tokens in one variable, separated by commas.
-		first, _, _ := strings.Cut(getenv(name), ",")
-		if first = strings.TrimSpace(first); first != "" {
-			return first, nil
-		}
+	if found := repository.GitHubToken(getenv); found != "" {
+		return found, nil
 	}
 	if getenv("GITHUB_APP_KEY_PATH") != "" {
-		return "", fmt.Errorf("the github engine cannot sign in with GITHUB_APP_KEY_PATH: set %s to an installation token of the app", tokenVariables[0])
+		return "", fmt.Errorf("the github engine cannot sign in with GITHUB_APP_KEY_PATH: set %s to an installation token of the app", repository.GitHubTokenVariables[0])
 	}
-	return "", fmt.Errorf("the github engine needs a GitHub token: set %s in the environment recon runs in", tokenVariables[0])
+	return "", fmt.Errorf("the github engine needs a GitHub token: set %s in the environment recon runs in", repository.GitHubTokenVariables[0])
 }
 
 // slug is an owner and repository on github.com.

@@ -169,18 +169,15 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 func scanTarget(
 	ctx context.Context, run engines.Run, target repository.Target, looked *lookups, sink scan.Sink,
 ) (_ *parsed, err error) {
-	checkout := checkoutDir(run, target)
-	// The clone is scratch. Left in the run's directory it would be retained as an
-	// artifact, and it is a copy of someone's source.
-	defer func() { err = errors.Join(err, os.RemoveAll(checkout)) }()
-
-	sink.Log("cloning " + target.URL)
-	if err := repository.Clone(ctx, target, checkout, scan.LogWriter{Sink: sink}); err != nil {
+	sink.Log("checking out " + target.URL)
+	worktree, err := repository.Checkout(ctx, run.GitCache, target)
+	if err != nil {
 		return nil, err
 	}
+	defer func() { err = errors.Join(err, worktree.Release()) }()
 	report := filepath.Join(run.WorkDir, ReportFile(target.ID))
 	invocation := &engines.Invocation{
-		Bin: run.Bin, Args: argv(run.Config, report, checkout), WorkDir: run.WorkDir,
+		Bin: run.Bin, Args: argv(run.Config, report, worktree.Dir), WorkDir: run.WorkDir,
 		Stdout: scan.LogWriter{Sink: sink}, Stderr: scan.LogWriter{Sink: sink},
 	}
 	result := invocation.Run(ctx)
@@ -190,7 +187,7 @@ func scanTarget(
 	if result.ExitCode != 0 && result.ExitCode != foundVulnerabilities {
 		return nil, errors.Join(fmt.Errorf("exited %d", result.ExitCode), result.Err)
 	}
-	return readReport(ctx, reportFile{path: report, checkout: checkout, target: target}, looked, sink)
+	return readReport(ctx, reportFile{path: report, checkout: worktree.Dir, target: target}, looked, sink)
 }
 
 type reportFile struct {
@@ -209,16 +206,12 @@ func readReport(ctx context.Context, file reportFile, looked *lookups, sink scan
 	return report.parse(file.checkout, file.target, looked)
 }
 
-func checkoutDir(run engines.Run, target repository.Target) string {
-	return filepath.Join(run.WorkDir, "checkout-"+scan.ContextSlug(target.ID))
-}
-
 func argv(config map[string]any, report, checkout string) []string {
 	args := []string{"scan", "source", "--recursive", "--format", "json", "--output-file", report,
 		// A repository with nothing to resolve is a clean one, not a failed scan.
 		"--allow-no-lockfiles",
-		// The checkout is in the run directory, which an enclosing repository may well
-		// ignore. osv-scanner would apply that, find no manifest and report it clean.
+		// The git cache can be inside a repository that ignores it. osv-scanner would
+		// apply that, find no manifest and report the checkout clean.
 		"--no-ignore"}
 	if config["no-resolve"] == true {
 		args = append(args, "--no-resolve")
@@ -241,5 +234,5 @@ func (e Engine) Command(run engines.Run) []string {
 		return []string{bin, "<invalid osv-scanner command>"}
 	}
 	return append([]string{bin}, argv(run.Config,
-		filepath.Join(run.WorkDir, ReportFile(targets[0].ID)), checkoutDir(run, targets[0]))...)
+		filepath.Join(run.WorkDir, ReportFile(targets[0].ID)), scan.ContextSlug(targets[0].ID))...)
 }

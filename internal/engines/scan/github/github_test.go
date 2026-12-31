@@ -120,7 +120,7 @@ type outcome struct {
 
 func scanWith(ctx SpecContext, server *fake, config, context map[string]any) outcome {
 	GinkgoHelper()
-	for _, name := range tokenVariables {
+	for _, name := range repository.GitHubTokenVariables {
 		GinkgoT().Setenv(name, "")
 	}
 	GinkgoT().Setenv("GITHUB_TOKEN", apiToken)

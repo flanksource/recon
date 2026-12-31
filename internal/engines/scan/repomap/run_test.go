@@ -3,15 +3,16 @@ package repomap
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 
+	"github.com/flanksource/commons-db/git"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
 	"github.com/flanksource/recon/internal/engines"
 	"github.com/flanksource/recon/internal/engines/scan/repository"
+	"github.com/flanksource/recon/internal/engines/scan/repository/gittest"
 )
 
 type recorder struct {
@@ -34,10 +35,11 @@ func tools(report, facts, exit string) string {
 	fixtures, err := filepath.Abs("testdata")
 	Expect(err).ToNot(HaveOccurred())
 	script := `#!/bin/sh
+checkout="$2"; [ "$1" = deps ] && checkout="$3"
 [ "$(command -v trivy)" = "` + dir + `/trivy" ] || { echo "wrong trivy" >&2; exit 9; }
-[ "$GOWORK" = off ] && [ -f checkout-acme-api/README ] || { echo "wrong directory" >&2; exit 9; }
-[ "$1" = facts ] && exec cat "` + fixtures + `/` + facts + `"
-cat "` + fixtures + `/` + report + `"
+[ "$GOWORK" = off ] && [ -f "$checkout/README" ] || { echo "wrong directory" >&2; exit 9; }
+[ "$1" = facts ] && exec sed "s|checkout-acme-api|$checkout|g" "` + fixtures + `/` + facts + `"
+sed "s|checkout-acme-api|$checkout|g" "` + fixtures + `/` + report + `"
 exit ` + exit + "\n"
 	for name, body := range map[string]string{"repomap": script, "trivy": "#!/bin/sh\nexit 1\n"} {
 		Expect(os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755)).To(Succeed())
@@ -45,36 +47,16 @@ exit ` + exit + "\n"
 	return dir
 }
 
-// origin is a local repository git fetches in place of the GitHub one.
-func origin() {
-	GinkgoHelper()
-	dir := GinkgoT().TempDir()
-	Expect(os.WriteFile(filepath.Join(dir, "README"), []byte("acme\n"), 0o600)).To(Succeed())
-	for _, args := range [][]string{
-		{"init", "--quiet"}, {"add", "README"},
-		{"-c", "user.name=acme", "-c", "user.email=acme@example.com", "-c", "commit.gpgsign=false",
-			"-c", "core.hooksPath=/dev/null", "commit", "--quiet", "-m", "first"},
-	} {
-		command := exec.Command("git", args...)
-		command.Dir = dir
-		output, err := command.CombinedOutput()
-		Expect(err).ToNot(HaveOccurred(), string(output))
-	}
-	GinkgoT().Setenv("GIT_CONFIG_COUNT", "1")
-	GinkgoT().Setenv("GIT_CONFIG_KEY_0", "url."+dir+".insteadOf")
-	GinkgoT().Setenv("GIT_CONFIG_VALUE_0", "https://github.com/acme/api.git")
-}
-
 func runWith(bin string, scanner string) (engines.Run, *recorder, error) {
 	GinkgoHelper()
-	origin()
-	dir := GinkgoT().TempDir()
+	gittest.Commit(filepath.Join(gittest.GitHub(), "acme", "api"), map[string]string{"README": "acme"})
+	dir, cache := GinkgoT().TempDir(), &git.Cache{Root: GinkgoT().TempDir()}
 	run := engines.Run{
-		Bin: filepath.Join(bin, "repomap"), WorkDir: dir, Out: filepath.Join(dir, "findings.jsonl"),
+		Bin: filepath.Join(bin, "repomap"), WorkDir: dir, Out: filepath.Join(dir, "findings.jsonl"), GitCache: cache,
 		Config: map[string]any{"provider": repository.Provider, "scanners": []any{scanImages, scanner}},
 		ProviderContexts: []engines.ProviderContext{{
 			ID: target.ID, Provider: repository.Provider, CredentialMode: api.CredentialAmbient,
-			Arguments: map[string]any{"repository": target.URL},
+			Arguments: map[string]any{"repository": "git@github.com:acme/api.git"},
 		}},
 	}
 	sink := &recorder{}
@@ -92,7 +74,7 @@ var _ = Describe("running repomap", func() {
 		Expect(sink.findings[0].FindingInfo.Desc).To(ContainSubstring("- deploy/app.yaml:9 (Deployment/acme/api container/api)"))
 		Expect(sink.resources).To(HaveLen(1))
 		Expect(sink.logs).To(ContainElement(HavePrefix("not checked: ${BASE}")))
-		Expect(filepath.Join(run.WorkDir, "checkout-acme-api")).ToNot(BeADirectory())
+		Expect(filepath.Glob(filepath.Join(run.GitCache.Root, "v2", "*", "worktrees", "*"))).To(BeEmpty())
 		Expect(filepath.Join(run.WorkDir, ReportFile(target.ID))).To(BeARegularFile())
 	})
 

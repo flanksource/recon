@@ -20,7 +20,7 @@ Follows a repository to what it runs on. It finds the container images named in 
 
 ## Targets
 
-The same `git-repository` targets [osv-scanner](./osv-scanner) and [scorecard](./scorecard) scan. recon fetches the revision without history, checks it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+The same `git-repository` targets [osv-scanner](./osv-scanner) and [scorecard](./scorecard) scan. recon checks the revision out, reads it, and deletes the checkout. See [how repositories are checked out](./trivy#git-repositories) for private ones.
 
 ```bash
 reconctl engine install repomap trivy
