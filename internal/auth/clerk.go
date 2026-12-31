@@ -1,5 +1,6 @@
-// Package auth owns Clerk configuration and the HTTP boundary that binds one
-// Recon deployment to one Clerk organization.
+// Package auth owns the HTTP boundary that lets the people of one organization
+// into a Recon deployment: those of a Clerk organization, or those with an
+// address in an allowed domain at an OpenID Connect provider.
 package auth
 
 import (
@@ -20,9 +21,13 @@ const (
 	EnvOrganizationID = "CLERK_ORG_ID"
 )
 
-// UserID reads only the verified session carried by the HTTP auth middleware.
-// CLI and auth-disabled requests have no verified identity and return empty.
+// UserID reads only the verified session carried by the HTTP auth middleware:
+// the ID of a Clerk user, or the email address of an OIDC one. CLI and
+// auth-disabled requests have no verified identity and return empty.
 func UserID(ctx context.Context) string {
+	if user, ok := ctx.Value(userKey{}).(User); ok {
+		return user.Email
+	}
 	claims, ok := clerk.SessionClaimsFromContext(ctx)
 	if !ok || claims == nil {
 		return ""
@@ -83,14 +88,20 @@ func (c Config) Validate() error {
 // ConfigHandler exposes only the public values the browser needs to initialize
 // Clerk and activate this deployment's organization.
 func ConfigHandler(config Config) http.Handler {
+	provider := ""
+	if config.Enabled() {
+		provider = "clerk"
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(struct {
 			Enabled        bool   `json:"enabled"`
+			Provider       string `json:"provider,omitempty"`
 			PublishableKey string `json:"publishableKey,omitempty"`
 			OrganizationID string `json:"organizationId,omitempty"`
 		}{
 			Enabled:        config.Enabled(),
+			Provider:       provider,
 			PublishableKey: config.PublishableKey,
 			OrganizationID: config.OrganizationID,
 		})

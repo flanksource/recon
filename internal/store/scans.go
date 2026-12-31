@@ -18,7 +18,7 @@ import (
 
 // ScanOpts selects scan runs.
 type ScanOpts struct {
-	CreatorUserID     string   `flag:"creator-user-id" help:"Only runs initiated by this Clerk user"`
+	CreatorUserID     string   `flag:"creator-user-id" help:"Only runs initiated by this person (Clerk user ID or OIDC email)"`
 	CreatorScheduleID string   `flag:"creator-schedule-id" help:"Only runs initiated by this immutable schedule ID"`
 	Engine            []string `flag:"engine" help:"Only runs of these engines"`
 	Profile           []string `flag:"profile" help:"Only runs of these profiles"`

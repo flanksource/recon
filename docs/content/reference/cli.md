@@ -148,6 +148,19 @@ reconctl engine templates update
 reconctl template list --engine prowler
 ```
 
+## Sign-in
+
+`reconctl serve` signs people in with an OpenID Connect provider when all of these are set:
+
+| Environment variable | Purpose |
+| --- | --- |
+| `OIDC_ISSUER` | The provider's issuer URL, such as `https://accounts.google.com` |
+| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | A confidential web client at the provider |
+| `OIDC_REDIRECT_URL` | This server's address with the path `/auth/callback`. The client has to allow it. It must be https, except on localhost |
+| `OIDC_ALLOWED_DOMAINS` | Comma-separated email domains to let in. Required, because a public provider signs in everybody |
+
+Everybody who is let in has the same access. See the [web app's README](https://github.com/flanksource/recon/tree/main/app#oidc-authentication) for the details, and for Clerk.
+
 ## Local-only commands
 
 These administer the process and are kept off the HTTP surface.

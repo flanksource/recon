@@ -426,7 +426,8 @@ and artifacts as manual scans. Intrusive scans of production, public, or
 unclassified targets require explicit authorization in the schedule.
 
 The UI shows the next firing, last attempt, recent scan history, and execution errors.
-Each scan records either the verified Clerk `creator_user_id` or the schedule's
+Each scan records either the verified `creator_user_id` (a Clerk user ID, or the
+email address of an OIDC user) or the schedule's
 immutable `creator_schedule_id`. No local users
 table is required. CLI, auth-disabled, and unattributed historical scans leave
 these fields null. Schedule deletion is soft: it hides the schedule and stops future

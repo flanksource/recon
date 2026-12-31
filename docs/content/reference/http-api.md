@@ -13,7 +13,7 @@ curl -s http://localhost:8280/api/openapi.json | jq '.paths | keys'
 ```
 
 :::warning
-The API has no authentication of its own. `serve` listens on `localhost` by default; bind it more widely only behind something that authenticates. Process administration — `migrate`, `db`, `serve` and `ping` — is deliberately not exposed over HTTP.
+Without sign-in settings, the API has no authentication. `serve` listens on `localhost` by default; bind it more widely only with [sign-in](./cli#sign-in) configured or behind something that authenticates. Process administration — `migrate`, `db`, `serve` and `ping` — is deliberately not exposed over HTTP.
 :::
 
 ## Description and health
