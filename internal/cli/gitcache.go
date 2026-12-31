@@ -2,7 +2,9 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"path/filepath"
 	"time"
 
@@ -30,7 +32,25 @@ func gitCache(directory string) (*git.Cache, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve --git-cache-dir: %w", err)
 	}
-	return &git.Cache{Root: absolute}, nil
+	root, err := physical(absolute)
+	if err != nil {
+		return nil, fmt.Errorf("resolve --git-cache-dir: %w", err)
+	}
+	return &git.Cache{Root: root}, nil
+}
+
+// physical resolves the links in a path whose end may not exist yet. The cache records
+// where its pools are, and refuses one it is led to by another path.
+func physical(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return resolved, err
+	}
+	parent, err := physical(filepath.Dir(path))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(parent, filepath.Base(path)), nil
 }
 
 // maintainGitCache drops what no scan has read for a while, now and then every interval.
