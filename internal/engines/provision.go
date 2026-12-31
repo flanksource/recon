@@ -208,9 +208,7 @@ func pathOnlyExecutable(spec Spec) (string, error) {
 }
 
 func verifyExternalVersion(spec Spec, path string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	installed, err := installedVersion(ctx, spec, path)
+	installed, err := installedVersion(context.Background(), spec, path)
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +221,13 @@ func verifyExternalVersion(spec Spec, path string) (string, error) {
 	return "", nil
 }
 
+// versionCheckTimeout is generous because it only has to catch a tool that hangs:
+// Prowler takes 24 seconds to print its version on a busy node.
+const versionCheckTimeout = 2 * time.Minute
+
 func installedVersion(ctx context.Context, spec Spec, path string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, versionCheckTimeout)
+	defer cancel()
 	output, err := exec.CommandContext(ctx, path, strings.Fields(spec.Install.VersionCommand)...).CombinedOutput()
 	if err != nil {
 		if ctx.Err() != nil {
