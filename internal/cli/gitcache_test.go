@@ -19,6 +19,16 @@ var _ = Describe("the git cache", func() {
 		Expect(gitCache("somewhere")).To(HaveField("Root", And(HaveSuffix("somewhere"), Satisfy(filepath.IsAbs))))
 	})
 
+	It("is the same directory through a link, before and after it exists", func() {
+		root, err := filepath.EvalSymlinks(GinkgoT().TempDir())
+		Expect(err).ToNot(HaveOccurred())
+		link := filepath.Join(GinkgoT().TempDir(), "link")
+		Expect(os.Symlink(root, link)).To(Succeed())
+		Expect(gitCache(filepath.Join(link, "recon", "git"))).To(HaveField("Root", filepath.Join(root, "recon", "git")))
+		Expect(os.MkdirAll(filepath.Join(root, "recon", "git"), 0o755)).To(Succeed())
+		Expect(gitCache(filepath.Join(link, "recon", "git"))).To(HaveField("Root", filepath.Join(root, "recon", "git")))
+	})
+
 	It("forgets a commit no scan has read, and stops with the server", func(ctx SpecContext) {
 		gittest.Commit(filepath.Join(gittest.GitHub(), "acme", "api"), map[string]string{"README": "x"})
 		cache, err := gitCache(GinkgoT().TempDir())
