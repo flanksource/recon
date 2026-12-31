@@ -76,9 +76,9 @@ var _ = Describe("the Prowler engine", func() {
 		Expect(err).To(MatchError(catalog.ErrNotGenerated))
 	})
 
-	It("adapts every generated compliance profile with GCP CIS 5.0 as the default", func() {
+	It("adds one GitHub profile to every generated compliance profile, with GCP CIS 5.0 as the default", func() {
 		profiles := engine.Spec().BuiltInProfiles()
-		Expect(profiles).To(HaveLen(catalog.ExpectedManifest.ProfileProjectionCount))
+		Expect(profiles).To(HaveLen(catalog.ExpectedManifest.ProfileProjectionCount + 1))
 		Expect(engine.Spec().Defaults).To(Equal(engines.DefaultProfile{
 			Name:    "gcp-cis-5-0-gcp",
 			Comment: "CIS Google Cloud Platform Foundation Benchmark v5.0.1 5.0",

@@ -16,6 +16,15 @@ import (
 
 const defaultProfileName = "gcp-cis-5-0-gcp"
 
+// githubOrganizationProfile selects by provider alone. No GitHub framework covers
+// all of Prowler's GitHub checks, so choosing one leaves some out.
+var githubOrganizationProfile = engines.DefaultProfile{
+	Name: "github-organization",
+	Comment: "Every Prowler check for GitHub, including the ones no CIS GitHub benchmark maps.\n" +
+		"The workflow scan needs zizmor on PATH.",
+	Config: map[string]any{"provider": githubProvider},
+}
+
 // Engine executes Prowler once for each provider context selected by a run.
 type Engine struct {
 	arguments *arguments.Catalogue
@@ -102,7 +111,7 @@ func newEngine() (Engine, error) {
 }
 
 func builtInProfiles(generated []engines.DefaultProfile) (engines.DefaultProfile, []engines.DefaultProfile, error) {
-	profiles := make([]engines.DefaultProfile, 0, len(generated)-1)
+	profiles := make([]engines.DefaultProfile, 0, len(generated))
 	var defaults engines.DefaultProfile
 	for _, profile := range generated {
 		adapted := engines.DefaultProfile{Name: profile.Name, Comment: profile.Comment, Config: profile.Config}
@@ -115,7 +124,7 @@ func builtInProfiles(generated []engines.DefaultProfile) (engines.DefaultProfile
 	if defaults.Name == "" {
 		return engines.DefaultProfile{}, nil, fmt.Errorf("prowler default profile %q is absent from generated catalogue", defaultProfileName)
 	}
-	return defaults, profiles, nil
+	return defaults, append(profiles, githubOrganizationProfile), nil
 }
 
 func (e Engine) validateOptions(config map[string]any) error {

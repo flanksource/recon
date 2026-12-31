@@ -114,6 +114,11 @@ func primarySelection(loaded *catalog.Catalog, provider string, config map[strin
 			}
 			checks, _ := loaded.ChecksForProfile(provider, id)
 			selected = appendUniqueChecks(selected, checks, seen)
+			if profile.UnmappedControls > 0 {
+				caveats = append(caveats, fmt.Sprintf(
+					"%s: %d of %d controls have an automated check; this profile does not test the rest",
+					id, len(profile.Controls)-profile.UnmappedControls, len(profile.Controls)))
+			}
 			if len(profile.MissingCheckKeys) > 0 {
 				caveats = append(caveats, fmt.Sprintf(
 					"%s references %d checks absent from the pinned Prowler corpus", id, len(profile.MissingCheckKeys)))

@@ -32,7 +32,7 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 	if err != nil {
 		return err
 	}
-	provider, profile, err := profileArguments(run.Config, catalogue)
+	provider, profile, workflows, err := e.runArguments(run.Config, catalogue)
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 		}
 		input := auditInput{
 			Run: run, Subject: subject, Index: index,
-			Provider: provider, Profile: profile, Catalogue: catalogue,
+			Provider: provider, Profile: profile, Catalogue: catalogue, Workflows: workflows,
 		}
 		if err := e.audit(ctx, input, encoder, sink, aggregate); err != nil {
 			return err
@@ -78,7 +78,7 @@ func (e Engine) Command(run engines.Run) []string {
 	if err != nil {
 		return []string{bin, "<invalid Prowler command>"}
 	}
-	provider, profile, err := profileArguments(run.Config, catalogue)
+	provider, profile, _, err := e.runArguments(run.Config, catalogue)
 	if err != nil {
 		return []string{bin, "<invalid Prowler command>"}
 	}
@@ -103,6 +103,7 @@ type auditInput struct {
 	Provider  string
 	Profile   map[string]any
 	Catalogue *arguments.Catalogue
+	Workflows workflowSelection
 }
 
 func (e Engine) audit(
@@ -124,7 +125,9 @@ func (e Engine) audit(
 		return fmt.Errorf("provider context %s: %w", input.Subject.ID, err)
 	}
 	sink.Log("running " + strings.Join(append([]string{input.Run.Bin}, safe...), " "))
+	workflows := newWorkflowScan(sink, input)
 	logs := newRedactingLogWriter(sink, redactedValues(argv, safe))
+	logs.observe = workflows.observe
 	result, runErr := executeProviderContext(ctx, input.Run, input.Subject, workDir, argv, safe, logs)
 	logs.Close()
 
@@ -134,6 +137,7 @@ func (e Engine) audit(
 		if readErr != nil {
 			return readErr
 		}
+		workflows.settle(&report)
 		if err := emitReport(report, encoder, sink); err != nil {
 			return err
 		}
@@ -157,6 +161,25 @@ func (e Engine) audit(
 		return findErr
 	}
 	return nil
+}
+
+// runArguments is the profile as Prowler is given it, which differs from the one
+// configured only where recon has to read Prowler's log to know what ran.
+func (e Engine) runArguments(
+	config map[string]any, catalogue *arguments.Catalogue,
+) (string, map[string]any, workflowSelection, error) {
+	provider, profile, err := profileArguments(config, catalogue)
+	if err != nil {
+		return "", nil, workflowsUnselected, err
+	}
+	workflows, err := e.workflowSelection(provider, profile)
+	if err != nil {
+		return "", nil, workflowsUnselected, err
+	}
+	if workflows != workflowsUnselected && !logsWarnings(profile["log-level"]) {
+		profile["log-level"] = "WARNING"
+	}
+	return provider, profile, workflows, nil
 }
 
 func profileArguments(config map[string]any, catalogue *arguments.Catalogue) (string, map[string]any, error) {
@@ -350,6 +373,9 @@ type redactingLogWriter struct {
 	sink    scan.Sink
 	values  []string
 	pending string
+	// observe reads each line before redaction, which can replace ordinary words:
+	// the output directory's name is a redacted value.
+	observe func(line string)
 }
 
 func newRedactingLogWriter(sink scan.Sink, values []string) *redactingLogWriter {
@@ -376,7 +402,7 @@ func (w *redactingLogWriter) Write(p []byte) (int, error) {
 		if !found {
 			return len(p), nil
 		}
-		w.sink.Log(w.redact(line))
+		w.log(line)
 		w.pending = rest
 	}
 }
@@ -385,8 +411,15 @@ func (w *redactingLogWriter) Close() {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.pending != "" {
-		w.sink.Log(w.redact(w.pending))
+		w.log(w.pending)
 		w.pending = ""
+	}
+}
+
+func (w *redactingLogWriter) log(line string) {
+	w.sink.Log(w.redact(line))
+	if w.observe != nil {
+		w.observe(line)
 	}
 }
 
