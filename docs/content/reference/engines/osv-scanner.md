@@ -51,4 +51,6 @@ The severity is the first of these that exists, and the `severity-source:` tag s
 | `severity-source:cvss` | The CVSS score osv-scanner computed for the advisory, or the score of its CVSS vectors |
 | `severity-source:GHSA-…` | The rating or CVSS score in the GitHub record of the same advisory, else its CVE record, else its Bitnami record, looked up in OSV's public API |
 
+When several engines report one vulnerability, the merged row shows the worst rating, except that a Bitnami rating counts only if no other engine rated it.
+
 The lookup is there because some databases, Go's among them, publish no severity. Only the advisory's id is sent. An advisory nobody has rated is `unknown`, not low, and so is one whose lookup failed or whose CVSS vector cannot be read. The run log says how many stay unknown, and a failed lookup does not fail the scan.

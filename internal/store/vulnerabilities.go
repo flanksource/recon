@@ -30,6 +30,9 @@ type advisoryState struct {
 	Packages   pq.StringArray `gorm:"column:packages;type:text[]"`
 	Locations  pq.StringArray `gorm:"column:locations;type:text[]"`
 	TargetID   *string        `gorm:"column:target_id"`
+	// LastResort says the severity is Bitnami's, which stands only where no other
+	// engine rates the advisory.
+	LastResort bool `gorm:"column:last_resort"`
 
 	Provider string `gorm:"column:provider"`
 	Scope    string `gorm:"column:scope"`
@@ -63,6 +66,7 @@ SELECT s.id, s.resource_id, s.engine, s.check_id, s.severity, s.first_seen, s.la
        COALESCE(c.aliases, '{}') AS aliases,
        COALESCE(evidence.packages, '{}') AS packages,
        COALESCE(evidence.locations, '{}') AS locations,
+       COALESCE(evidence.last_resort, false) AS last_resort,
        r.provider, r.scope, r.uid, r.name, r.type
 FROM finding_states s
 JOIN resources r ON r.id = s.resource_id
@@ -72,7 +76,8 @@ LEFT JOIN resource_coverage coverage
        ON coverage.resource_id = s.resource_id AND coverage.engine = s.engine AND coverage.profile = last.profile
 LEFT JOIN LATERAL (
     SELECT array_agg(DISTINCT substr(tag, 9)) FILTER (WHERE tag LIKE 'package:%') AS packages,
-           array_agg(DISTINCT f.matched_at) FILTER (WHERE f.matched_at <> '') AS locations
+           array_agg(DISTINCT f.matched_at) FILTER (WHERE f.matched_at <> '') AS locations,
+           bool_or(tag LIKE 'severity-source:BIT-%') AS last_resort
     FROM findings f LEFT JOIN LATERAL unnest(f.tags) AS tag ON true
     WHERE f.scan_id = s.last_scan_id AND f.resource_id = s.resource_id AND f.check_id = s.check_id
 ) evidence ON true
@@ -186,7 +191,7 @@ func mergeAdvisories(rows []advisoryState) []api.Vulnerability {
 func mergeStates(states []advisoryState) api.Vulnerability {
 	first := states[0]
 	out := api.Vulnerability{
-		ID: first.ID, Title: first.Title, Severity: api.Severity(first.Severity), Status: api.StatusResolved,
+		ID: first.ID, Title: first.Title, Severity: mergedSeverity(states), Status: api.StatusResolved,
 		FirstSeen: first.FirstSeen.UTC().Format(time.RFC3339),
 		Resource: api.ResourceRef{
 			ID: first.ResourceID, Provider: first.Provider, Scope: first.Scope, UID: first.UID, Name: first.Name, Type: first.Type,
@@ -198,9 +203,6 @@ func mergeStates(states []advisoryState) api.Vulnerability {
 		out.Engines = append(out.Engines, state.Engine)
 		out.Packages = append(out.Packages, state.Packages...)
 		out.Locations = append(out.Locations, state.Locations...)
-		if severityOrder(api.Severity(state.Severity)) < severityOrder(out.Severity) {
-			out.Severity = api.Severity(state.Severity)
-		}
 		if statusRank(state.Status) < statusRank(out.Status) {
 			out.Status = state.Status
 		}
@@ -218,6 +220,25 @@ func mergeStates(states []advisoryState) api.Vulnerability {
 	}
 	out.AdvisoryID = CitedAdvisory(out.Aliases)
 	return out
+}
+
+// mergedSeverity is the worst rating any engine gave. A last-resort rating counts
+// only when it is all there is.
+func mergedSeverity(states []advisoryState) api.Severity {
+	worst := func(lastResort bool) api.Severity {
+		out := api.SeverityUnknown
+		for _, state := range states {
+			severity := api.Severity(state.Severity)
+			if state.LastResort == lastResort && severityOrder(severity) < severityOrder(out) {
+				out = severity
+			}
+		}
+		return out
+	}
+	if rated := worst(false); rated != api.SeverityUnknown {
+		return rated
+	}
+	return worst(true)
 }
 
 // CitedAdvisory picks the id to cite out of a sorted list: the CVE, else the
