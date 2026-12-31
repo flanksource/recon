@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/flanksource/clicky/task"
+	"github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/recon/internal/api"
 	"github.com/flanksource/recon/internal/engines"
@@ -69,8 +70,10 @@ type Publisher interface {
 // the last result until the next one starts, so discarding it on exit would
 // blank the panel the moment a scan finished.
 type Runtime struct {
-	Store          *store.Store
-	Provisioner    *engines.Provisioner
+	Store       *store.Store
+	Provisioner *engines.Provisioner
+	// GitCache is handed to every run, for the engines that read a repository.
+	GitCache       *git.Cache
 	ContextFactory runtimecontext.Factory
 	Publisher      Publisher
 	Root           string
@@ -367,6 +370,7 @@ func (r *Runtime) enqueue(
 	engineRun := engines.Run{
 		Bin: bin, WorkDir: artifacts.Dir, Config: config, In: in, Out: out,
 		Mutes:            pushdown.File,
+		GitCache:         r.GitCache,
 		ProviderContexts: engineProviderContexts(subjects.ProviderContexts),
 	}
 	output := NewOutput()

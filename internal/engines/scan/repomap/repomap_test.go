@@ -159,7 +159,7 @@ var _ = Describe("a repomap profile", func() {
 	})
 
 	It("only ever checks, and names the repository, which the checkout does not", func() {
-		Expect(argv(map[string]any{"scanners": []any{scanImages, scanDependencies}}, target)).To(Equal([]string{
+		Expect(argv(map[string]any{"scanners": []any{scanImages, scanDependencies}}, target, "checkout-acme-api")).To(Equal([]string{
 			"deps", "update", "checkout-acme-api", "--security", "--check", "--manager", "image,go",
 			"--repo", "https://github.com/acme/api", "--json", "--no-progress", "--no-color"}))
 	})

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	dbcontext "github.com/flanksource/commons-db/context"
+	"github.com/flanksource/commons-db/git"
 
 	"github.com/flanksource/recon/internal/api"
 	credentialstore "github.com/flanksource/recon/internal/credentials"
@@ -32,6 +33,9 @@ type Run struct {
 	// ProviderContexts are the typed provider-native subjects selected for this
 	// run. The input file is sanitized evidence, not a credential transport.
 	ProviderContexts []ProviderContext `json:"-" yaml:"-"`
+
+	// GitCache is where an engine that reads a repository checks it out from.
+	GitCache *git.Cache `json:"-" yaml:"-"`
 
 	// Bin is the resolved absolute path to the engine binary.
 	Bin string

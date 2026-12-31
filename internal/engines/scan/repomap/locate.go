@@ -4,10 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/flanksource/recon/internal/engines/scan/repository"
 )
 
 // facts is the part of `repomap facts --json` that says where things are declared.
@@ -61,7 +60,7 @@ const goRequire = "require"
 
 // locate asks repomap where the reported items are declared. It reads files only.
 // A failure costs the line numbers, not the findings, so it is logged.
-func (in invoker) locate(ctx context.Context, target repository.Target, rows []row) (located, error) {
+func (in invoker) locate(ctx context.Context, rows []row) (located, error) {
 	found := located{lines: map[string]int{}, indirect: map[string]bool{}}
 	needed := []string{}
 	for _, item := range rows {
@@ -71,7 +70,7 @@ func (in invoker) locate(ctx context.Context, target repository.Target, rows []r
 		}
 	}
 	for _, manager := range needed {
-		body, result, err := in.capture(ctx, append([]string{"facts", checkoutName(target), "--manager", manager}, output...))
+		body, result, err := in.capture(ctx, append([]string{"facts", filepath.Base(in.checkout), "--manager", manager}, output...))
 		if err != nil {
 			return located{}, err
 		}

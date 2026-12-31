@@ -75,9 +75,14 @@ func (e Engine) scanContext(
 	encoder *json.Encoder,
 	sink scan.Sink,
 	aggregate *aggregate,
-) error {
+) (err error) {
+	arguments, release, err := checkout(ctx, run, subject, sink)
+	if err != nil {
+		return fmt.Errorf("trivy against %s: %w", subject.ID, err)
+	}
+	defer func() { err = errors.Join(err, release()) }()
 	report := filepath.Join(run.WorkDir, ReportFile(subject.ID))
-	argv, err := entry.argv(profile, subject.Arguments, runnerOptions{
+	argv, err := entry.argv(profile, arguments, runnerOptions{
 		Report: report, IgnoreFile: run.Mutes,
 	})
 	if err != nil {
@@ -374,6 +379,24 @@ func (a *aggregate) snapshot() api.ScanStats {
 	stats.Templates = float64(len(a.templates))
 	stats.Percent = float64(a.completed) / float64(a.contexts) * 100
 	return stats
+}
+
+// checkout replaces a repository and its revision with a directory holding them. Any
+// other subject is trivy's to fetch.
+func checkout(ctx context.Context, run engines.Run, subject engines.ProviderContext, sink scan.Sink) (map[string]any, func() error, error) {
+	if subject.Provider != ProviderRepository {
+		return subject.Arguments, func() error { return nil }, nil
+	}
+	targets, err := repository.Targets(EngineName, []engines.ProviderContext{subject})
+	if err != nil {
+		return nil, nil, err
+	}
+	sink.Log("checking out " + targets[0].URL)
+	worktree, err := repository.Checkout(ctx, run.GitCache, targets[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	return map[string]any{repository.Subject: worktree.Dir}, worktree.Release, nil
 }
 
 // repositoryURL is the clone URL of a repository target, and empty for any other.

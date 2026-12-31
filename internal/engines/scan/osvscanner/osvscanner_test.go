@@ -9,7 +9,6 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/flanksource/recon/internal/api"
-	"github.com/flanksource/recon/internal/engines"
 	"github.com/flanksource/recon/internal/engines/scan/repository"
 )
 
@@ -105,9 +104,7 @@ var _ = Describe("building an osv-scanner command line", func() {
 				"--allow-no-lockfiles", "--no-ignore", "--no-resolve", "--x-exclude", "vendor", "--x-exclude", "g:**/testdata", "/run/checkout"}))
 	})
 
-	It("keeps each target's checkout and report apart", func() {
-		run := engines.Run{WorkDir: "/run"}
-		Expect(checkoutDir(run, target)).To(Equal("/run/checkout-acme-kopper"))
+	It("keeps each target's report apart", func() {
 		Expect(ReportFile("a/b")).To(Equal("osv-scanner-a_2fb.json"))
 	})
 })

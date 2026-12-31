@@ -156,10 +156,6 @@ func (e Engine) Run(ctx context.Context, run engines.Run, sink scan.Sink) (err e
 	if err != nil {
 		return err
 	}
-	// repomap prints paths relative to its physical working directory.
-	if run.WorkDir, err = filepath.EvalSymlinks(run.WorkDir); err != nil {
-		return fmt.Errorf("resolve repomap work dir: %w", err)
-	}
 	file, err := os.Create(run.Out)
 	if err != nil {
 		return fmt.Errorf("create repomap findings: %w", err)
@@ -209,23 +205,24 @@ func (p parsed) record(encoder *json.Encoder, sink scan.Sink) error {
 }
 
 func scanTarget(ctx context.Context, in invoker, target repository.Target) (_ *parsed, err error) {
-	checkout := filepath.Join(in.run.WorkDir, checkoutName(target))
-	// The clone is scratch. Left in the run's directory it would be retained as an
-	// artifact, and it is a copy of someone's source.
-	defer func() { err = errors.Join(err, os.RemoveAll(checkout)) }()
-
-	in.sink.Log("cloning " + target.URL)
-	if err := repository.Clone(ctx, target, checkout, scan.LogWriter{Sink: in.sink}); err != nil {
+	in.sink.Log("checking out " + target.URL)
+	worktree, err := repository.Checkout(ctx, in.run.GitCache, target)
+	if err != nil {
 		return nil, err
 	}
-	body, result, err := in.capture(ctx, argv(in.run.Config, target))
+	defer func() { err = errors.Join(err, worktree.Release()) }()
+	// repomap prints paths relative to its physical working directory.
+	if in.checkout, err = filepath.EvalSymlinks(worktree.Dir); err != nil {
+		return nil, fmt.Errorf("resolve the checkout of %s: %w", target.ID, err)
+	}
+	body, result, err := in.capture(ctx, argv(in.run.Config, target, filepath.Base(in.checkout)))
 	if err != nil {
 		return nil, err
 	}
 	if err := os.WriteFile(filepath.Join(in.run.WorkDir, ReportFile(target.ID)), body, 0o600); err != nil {
 		return nil, fmt.Errorf("write repomap report: %w", err)
 	}
-	rows, err := readRows(body, checkout)
+	rows, err := readRows(body, in.checkout)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("exited %d: %w", result.ExitCode, err), result.Err)
 	}
@@ -234,7 +231,7 @@ func scanTarget(ctx context.Context, in invoker, target repository.Target) (_ *p
 	if result.ExitCode != 0 && !slices.ContainsFunc(rows, func(r row) bool { return r.Error != "" }) {
 		return nil, errors.Join(fmt.Errorf("exited %d and its report names no failure", result.ExitCode), result.Err)
 	}
-	found, err := in.locate(ctx, target, rows)
+	found, err := in.locate(ctx, rows)
 	if err != nil {
 		return nil, err
 	}
@@ -246,34 +243,31 @@ type invoker struct {
 	run         engines.Run
 	environment map[string]string
 	sink        scan.Sink
+	checkout    string
 }
 
 func (in invoker) capture(ctx context.Context, args []string) ([]byte, engines.Result, error) {
 	var stdout bytes.Buffer
 	// Not run from the checkout: trivy, which repomap starts, honours a .trivyignore
-	// and a trivy.yaml in its working directory.
+	// and a trivy.yaml in its working directory. The one above holds only checkouts.
 	invocation := &engines.Invocation{
-		Bin: in.run.Bin, Args: args, WorkDir: in.run.WorkDir, Env: in.environment,
+		Bin: in.run.Bin, Args: args, WorkDir: filepath.Dir(in.checkout), Env: in.environment,
 		Stdout: &stdout, Stderr: scan.LogWriter{Sink: in.sink},
 	}
 	result := invocation.Run(ctx)
 	return stdout.Bytes(), result, ctx.Err()
 }
 
-func checkoutName(target repository.Target) string {
-	return "checkout-" + scan.ContextSlug(target.ID)
-}
-
 var output = []string{"--json", "--no-progress", "--no-color"}
 
 // argv is a check, which resolves and reports and never writes to the repository.
-func argv(config map[string]any, target repository.Target) []string {
+func argv(config map[string]any, target repository.Target, checkout string) []string {
 	scanners := engines.StringList(config["scanners"])
 	selected := make([]string, 0, len(scanners))
 	for _, scanner := range scanners {
 		selected = append(selected, managers[scanner])
 	}
-	args := []string{"deps", "update", checkoutName(target), "--security", "--check", "--manager", strings.Join(selected, ",")}
+	args := []string{"deps", "update", checkout, "--security", "--check", "--manager", strings.Join(selected, ",")}
 	if slices.Contains(scanners, scanDependencies) {
 		// The checkout has no origin for repomap to read the repository's name from.
 		args = append(args, "--repo", repository.Normalize(target.URL))
@@ -292,5 +286,5 @@ func (e Engine) Command(run engines.Run) []string {
 	if err != nil {
 		return []string{bin, "<invalid repomap command>"}
 	}
-	return append([]string{bin}, argv(run.Config, targets[0])...)
+	return append([]string{bin}, argv(run.Config, targets[0], scan.ContextSlug(targets[0].ID))...)
 }

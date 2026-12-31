@@ -29,6 +29,7 @@ var (
 	databaseURL string
 	dataDir     string
 	binDir      string
+	gitCacheDir string
 	root        string
 )
 
@@ -52,6 +53,8 @@ func New() *cobra.Command {
 		"where the embedded Postgres cluster lives (default: the user cache directory)")
 	flags.StringVar(&binDir, "bin-dir", ".bin",
 		"where engine binaries are provisioned")
+	flags.StringVar(&gitCacheDir, "git-cache-dir", "",
+		"where the history of scanned git repositories is kept (default: the user cache directory)")
 	flags.StringVar(&root, "root", ".",
 		"working root for engine inputs and artifacts")
 
@@ -86,6 +89,11 @@ func New() *cobra.Command {
 
 	cmd.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		clicky.Flags.UseFlags()
+		cache, err := gitCache(gitCacheDir)
+		if err != nil {
+			return err
+		}
+		scans.GitCache = cache
 		if !needsDatabase(cmd) {
 			return nil
 		}
