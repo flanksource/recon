@@ -250,6 +250,7 @@ var _ = Describe("OIDC sign-in", func() {
 		Entry("a URL", "https://evil.example/"),
 		Entry("a URL without a scheme", "//evil.example/"),
 		Entry("a backslash", `/\evil.example/`),
+		Entry("a backslash that moves to the front", `/x/../\evil.example/`),
 		Entry("a tab that browsers drop", "/\t/evil.example/"),
 		Entry("a relative path", "evil"),
 	)

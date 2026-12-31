@@ -387,7 +387,11 @@ func readLogin(r *http.Request) (login, error) {
 // localPath keeps a page of this server, and turns everything else into "/".
 // Browsers read a backslash as a slash and drop control characters.
 func localPath(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) ||
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, `/\`) {
+		return "/"
+	}
+	// http.Redirect resolves "..", which can move a later backslash to the front.
+	if strings.Contains(next, `\`) ||
 		strings.ContainsFunc(next, func(r rune) bool { return r < ' ' || r == 0x7f }) {
 		return "/"
 	}
