@@ -1,0 +1,7 @@
+{
+  "version": "1",
+  "dependencies": [
+    {"id": "go:golang.org/x/text@v0.3.0", "manager": "go", "name": "golang.org/x/text", "version": "v0.3.0", "scope": "require", "project": ".", "indirect": true, "location": {"file": "go.mod", "start_line": 6, "start_column": 2, "end_line": 6, "end_column": 26}},
+    {"id": "go:github.com/acme/unused@v1.2.0", "manager": "go", "name": "github.com/acme/unused", "version": "v1.2.0", "scope": "require", "project": ".", "indirect": true, "location": {"file": "go.mod", "start_line": 7, "start_column": 2, "end_line": 7, "end_column": 31}}
+  ]
+}

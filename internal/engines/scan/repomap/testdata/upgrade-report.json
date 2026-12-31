@@ -1,0 +1,66 @@
+[
+  {
+    "image_security": {
+      "before": {
+        "reference": "alpine:3.17.0",
+        "digest_reference": "alpine@sha256:8914eb54f968791faf6a8638949e480fef81e697984fba772b3976835194c6d4",
+        "vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2023-42363",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.35.0-r29",
+            "FixedVersion": "1.35.0-r31",
+            "Severity": "MEDIUM",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-42363"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libcrypto3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          },
+          {
+            "VulnerabilityID": "CVE-2023-0286",
+            "PkgName": "libssl3",
+            "InstalledVersion": "3.0.7-r0",
+            "FixedVersion": "3.0.8-r0",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2023-0286"
+          }
+        ]
+      },
+      "after": {
+        "reference": "alpine:3.25.1",
+        "digest_reference": "alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+        "vulnerabilities": [
+          {
+            "VulnerabilityID": "CVE-2026-124747",
+            "PkgName": "busybox",
+            "InstalledVersion": "1.38.0-r9",
+            "FixedVersion": "1.38.0-r12",
+            "Severity": "HIGH",
+            "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-124747"
+          }
+        ]
+      },
+      "fixed": 3,
+      "remaining": 1
+    },
+    "manager": "image",
+    "name": "alpine",
+    "file": "checkout-acme-api/Dockerfile",
+    "scope": "checkout-acme-api/Dockerfile (base image line/4); checkout-acme-api/deploy/app.yaml (Deployment/acme/api container/api)",
+    "old_version": "3.17.0",
+    "new_version": "3.25.1",
+    "written": false,
+    "dry_run": false,
+    "checked": true,
+    "consumers": [
+      "checkout-acme-api/Dockerfile (base image line/4)",
+      "checkout-acme-api/deploy/app.yaml (Deployment/acme/api container/api)"
+    ],
+    "status": "review required"
+  }
+]

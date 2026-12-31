@@ -58,7 +58,7 @@ var _ = Describe("the engine registries", func() {
 		for _, spec := range scan.Specs() {
 			scanNames = append(scanNames, spec.Name)
 		}
-		Expect(scanNames).To(Equal([]string{"inspec", "nuclei", "osv-scanner", "prowler", "scorecard", "trivy"}))
+		Expect(scanNames).To(Equal([]string{"github", "inspec", "nuclei", "osv-scanner", "prowler", "repomap", "scorecard", "trivy"}))
 	})
 
 	// Register panics on a malformed spec, so reaching this point already proves
@@ -202,7 +202,7 @@ var _ = Describe("the engine registries", func() {
 				Expect(err).ToNot(HaveOccurred())
 			}
 		}
-		Expect(claimed).To(HaveKeyWithValue("git-repository", []string{"osv-scanner", "scorecard", "trivy"}))
+		Expect(claimed).To(HaveKeyWithValue("git-repository", []string{"github", "osv-scanner", "repomap", "scorecard", "trivy"}))
 	})
 
 	It("chains: every discovery engine's input can be supplied by something", func() {

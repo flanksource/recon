@@ -57,7 +57,7 @@ kubectl --namespace recon create secret generic recon-env \
   --from-literal=CLERK_ORG_ID=...
 ```
 
-Pass it with `--set envFrom[0].secretRef.name=recon-env`. The same Secret can hold `GITHUB_AUTH_TOKEN`, which `scorecard` needs.
+Pass it with `--set envFrom[0].secretRef.name=recon-env`. The same Secret can hold `GITHUB_AUTH_TOKEN`, which the `scorecard` and `github` engines need.
 
 ## Report rendering
 
