@@ -9,9 +9,9 @@ Provider-native cloud security and compliance checks. Prowler reads each provide
 | Kind            | Scan                                                                                                                          |
 | Targets         | Provider contexts: an account, project, organisation, subscription or other provider-native scope                             |
 | Install         | Must be on `PATH`; recon does not provision it. `reconctl engine get prowler` prints the `pipx` command for the pinned commit |
-| Version         | Prowler 5.40.0, commit `ba564af4f46fd7c4908d34798687eda36b88398c`                                                             |
-| Catalogue       | 23 providers, 1,586 checks, 141 compliance profiles from 111 compliance frameworks                                            |
-| Default profile | `gcp-cis-5-0-gcp` — CIS Google Cloud Platform Foundation Benchmark v5.0.0                                                     |
+| Version         | Prowler 5.55.0, commit `1fe7b9bfb5836b03cb3ad7a2b9f8b00f425a5c9b`                                                             |
+| Catalogue       | 23 providers, 1,690 checks, 155 compliance profiles from 116 compliance frameworks                                            |
+| Default profile | `gcp-cis-5-0-gcp` — CIS Google Cloud Platform Foundation Benchmark v5.0.1                                                     |
 | Reports passes  | Yes                                                                                                                           |
 | Risk            | Always safe                                                                                                                   |
 | Upstream        | [Prowler documentation](https://docs.prowler.com/projects/prowler-open-source/en/latest/)                                     |
@@ -19,12 +19,11 @@ Provider-native cloud security and compliance checks. Prowler reads each provide
 ## Install
 
 ```bash
-git submodule update --init --depth 1 third_party/prowler
-pipx install "git+https://github.com/prowler-cloud/prowler.git@ba564af4f46fd7c4908d34798687eda36b88398c"
+pipx install "git+https://github.com/prowler-cloud/prowler.git@1fe7b9bfb5836b03cb3ad7a2b9f8b00f425a5c9b"
 prowler --version
 ```
 
-The provider, check and compliance metadata recon validates against is generated from the `third_party/prowler` submodule at the same commit. The installed CLI, the gitlink and the generated catalogue must move together; see [Prowler](/recon/guide/compliance.md#prowler).
+The provider, check and compliance metadata recon validates against is generated from the same commit, and the two must move together. The check catalogue is only in images and tagged releases; see [Prowler](/recon/guide/compliance.md#prowler).
 
 ## Targets
 

@@ -73,11 +73,7 @@ Only failed and errored controls become findings — a benchmark produces a few 
 
 ## Prowler
 
-Prowler's provider, compliance and check metadata is pinned as a shallow Git submodule at `third_party/prowler`. Initialise it after cloning:
-
-```bash
-git submodule update --init --depth 1 third_party/prowler
-```
+Prowler's provider, compliance and check metadata is generated from one pinned upstream commit. Images and tagged releases include the check catalogue. A build from a checkout doesn't, so it can't list or preview checks until you run `task gen:prowler:catalog` and rebuild.
 
 The matching CLI is built from the same upstream commit. Install it with `pipx` and a Python 3.10–3.13 interpreter:
 
@@ -88,6 +84,6 @@ prowler --version
 
 recon does not install Prowler itself — it must be on `PATH`. `reconctl engine get prowler` prints the exact install command with the pinned commit filled in. Use `pipx install --force` to replace an existing install.
 
-When updating Prowler, move the submodule gitlink and the `pipx` install specification to the same reviewed commit, then regenerate and verify the derived check catalogue. The upstream version, gitlink and generated catalogue must stay in sync.
+When updating Prowler, move the pinned commit and the `pipx` install specification together, then run `task gen:prowler` to regenerate the schemas.
 
 Providers, credentials and profiles are in the [prowler reference](/recon/reference/engines/prowler.md).
