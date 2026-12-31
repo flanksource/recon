@@ -2,7 +2,7 @@
 
 # trivy
 
-Finds vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories. Every provider reads: an image is pulled, a repository is cloned or a directory is walked, and the analysis happens locally on what came back.
+Finds vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories. Every provider reads: an image is pulled, a repository is checked out or a directory is walked, and the analysis happens locally on what came back.
 
 |                 |                                                                                              |
 | --------------- | -------------------------------------------------------------------------------------------- |
@@ -26,6 +26,18 @@ trivy scans [provider-context targets](/recon/guide/compliance.md#cloud-scopes-a
 | `filesystem`      | `path`                                               | Absolute path on the machine running recon. Relative paths are refused                     |
 
 Registry, cloud and git credentials are read from the environment recon runs in. A trivy target that carries stored `credentials` is refused rather than scanned unauthenticated, so use `credentialMode=ambient`.
+
+### Git repositories
+
+trivy, [osv-scanner](/recon/reference/engines/osv-scanner.md) and [repomap](/recon/reference/engines/repomap.md) scan a checkout that recon makes and deletes. The history behind it is kept in `--git-cache-dir`, so the next scan of a repository fetches only what is new. Repositories of one GitHub or Azure DevOps organisation share their objects there. `reconctl serve` removes what no scan has used for a while, once a day.
+
+recon asks for a repository without a login first. If that is refused, it signs in with:
+
+- **`https` on github.com:** the token in `GITHUB_AUTH_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN` or `GH_AUTH_TOKEN`, and otherwise git's credential helper.
+- **`https` elsewhere:** git's credential helper.
+- **`ssh`:** the SSH agent and `~/.ssh/config`. The host must already be in `~/.ssh/known_hosts`, or in the file `SSH_KNOWN_HOSTS` names.
+
+The rest of your git configuration, such as `url.insteadOf`, is not used. A clone URL that contains a password is refused, and a `commit` must be the full 40 characters.
 
 ```bash
 reconctl target create kind=provider-context id=api-image provider=container-image credentialMode=ambient \

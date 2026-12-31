@@ -10,13 +10,14 @@ Most commands are generated from registered entities and share the same verbs. A
 
 ## Global flags
 
-| Flag         | Default              | Meaning                                              |
-| ------------ | -------------------- | ---------------------------------------------------- |
-| `--db-url`   | embedded server      | External Postgres DSN. Also read from `RECON_DB_URL` |
-| `--data-dir` | user cache directory | Where the embedded Postgres cluster lives            |
-| `--bin-dir`  | `.bin`               | Where engine binaries are provisioned                |
-| `--root`     | `.`                  | Working root for engine inputs and artifacts         |
-| `--json`     |                      | Machine-readable output                              |
+| Flag              | Default              | Meaning                                               |
+| ----------------- | -------------------- | ----------------------------------------------------- |
+| `--db-url`        | embedded server      | External Postgres DSN. Also read from `RECON_DB_URL`  |
+| `--data-dir`      | user cache directory | Where the embedded Postgres cluster lives             |
+| `--bin-dir`       | `.bin`               | Where engine binaries are provisioned                 |
+| `--git-cache-dir` | user cache directory | Where the history of scanned git repositories is kept |
+| `--root`          | `.`                  | Working root for engine inputs and artifacts          |
+| `--json`          |                      | Machine-readable output                               |
 
 Entity commands open the database and apply the schema automatically. `engine`, `ping`, `serve`, `migrate` and `db` do not open it for you.
 

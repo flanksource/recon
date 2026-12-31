@@ -975,13 +975,14 @@ Most commands are generated from registered entities and share the same verbs. A
 
 ## Global flags
 
-| Flag         | Default              | Meaning                                              |
-| ------------ | -------------------- | ---------------------------------------------------- |
-| `--db-url`   | embedded server      | External Postgres DSN. Also read from `RECON_DB_URL` |
-| `--data-dir` | user cache directory | Where the embedded Postgres cluster lives            |
-| `--bin-dir`  | `.bin`               | Where engine binaries are provisioned                |
-| `--root`     | `.`                  | Working root for engine inputs and artifacts         |
-| `--json`     |                      | Machine-readable output                              |
+| Flag              | Default              | Meaning                                               |
+| ----------------- | -------------------- | ----------------------------------------------------- |
+| `--db-url`        | embedded server      | External Postgres DSN. Also read from `RECON_DB_URL`  |
+| `--data-dir`      | user cache directory | Where the embedded Postgres cluster lives             |
+| `--bin-dir`       | `.bin`               | Where engine binaries are provisioned                 |
+| `--git-cache-dir` | user cache directory | Where the history of scanned git repositories is kept |
+| `--root`          | `.`                  | Working root for engine inputs and artifacts          |
+| `--json`          |                      | Machine-readable output                               |
 
 Entity commands open the database and apply the schema automatically. `engine`, `ping`, `serve`, `migrate` and `db` do not open it for you.
 
@@ -1412,7 +1413,7 @@ url: /recon/reference/engines/trivy.md
 
 # trivy
 
-Finds vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories. Every provider reads: an image is pulled, a repository is cloned or a directory is walked, and the analysis happens locally on what came back.
+Finds vulnerabilities, secrets, misconfiguration and licences in container images, git repositories and directories. Every provider reads: an image is pulled, a repository is checked out or a directory is walked, and the analysis happens locally on what came back.
 
 |                 |                                                                                              |
 | --------------- | -------------------------------------------------------------------------------------------- |
@@ -1436,6 +1437,18 @@ trivy scans [provider-context targets](/recon/guide/compliance.md#cloud-scopes-a
 | `filesystem`      | `path`                                               | Absolute path on the machine running recon. Relative paths are refused                     |
 
 Registry, cloud and git credentials are read from the environment recon runs in. A trivy target that carries stored `credentials` is refused rather than scanned unauthenticated, so use `credentialMode=ambient`.
+
+### Git repositories
+
+trivy, [osv-scanner](/recon/reference/engines/osv-scanner.md) and [repomap](/recon/reference/engines/repomap.md) scan a checkout that recon makes and deletes. The history behind it is kept in `--git-cache-dir`, so the next scan of a repository fetches only what is new. Repositories of one GitHub or Azure DevOps organisation share their objects there. `reconctl serve` removes what no scan has used for a while, once a day.
+
+recon asks for a repository without a login first. If that is refused, it signs in with:
+
+- **`https` on github.com:** the token in `GITHUB_AUTH_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN` or `GH_AUTH_TOKEN`, and otherwise git's credential helper.
+- **`https` elsewhere:** git's credential helper.
+- **`ssh`:** the SSH agent and `~/.ssh/config`. The host must already be in `~/.ssh/known_hosts`, or in the file `SSH_KNOWN_HOSTS` names.
+
+The rest of your git configuration, such as `url.insteadOf`, is not used. A clone URL that contains a password is refused, and a `commit` must be the full 40 characters.
 
 ```bash
 reconctl target create kind=provider-context id=api-image provider=container-image credentialMode=ambient \
@@ -1505,7 +1518,7 @@ Checks every dependency a repository's lockfiles and manifests pin against the [
 
 ## Targets
 
-The same `git-repository` targets trivy and [scorecard](/recon/reference/engines/scorecard.md) scan, so one target serves all three. recon fetches the revision without history, scans it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+The same `git-repository` targets trivy and [scorecard](/recon/reference/engines/scorecard.md) scan, so one target serves all three. recon checks the revision out, scans it, and deletes the checkout. See [how repositories are checked out](/recon/reference/engines/trivy.md#git-repositories) for private ones.
 
 ```bash
 reconctl target create kind=provider-context id=acme-api provider=git-repository credentialMode=ambient \
@@ -1718,7 +1731,7 @@ Follows a repository to what it runs on. It finds the container images named in 
 
 ## Targets
 
-The same `git-repository` targets [osv-scanner](/recon/reference/engines/osv-scanner.md) and [scorecard](/recon/reference/engines/scorecard.md) scan. recon fetches the revision without history, checks it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+The same `git-repository` targets [osv-scanner](/recon/reference/engines/osv-scanner.md) and [scorecard](/recon/reference/engines/scorecard.md) scan. recon checks the revision out, reads it, and deletes the checkout. See [how repositories are checked out](/recon/reference/engines/trivy.md#git-repositories) for private ones.
 
 ```bash
 reconctl engine install repomap trivy

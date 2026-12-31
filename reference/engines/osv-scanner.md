@@ -17,7 +17,7 @@ Checks every dependency a repository's lockfiles and manifests pin against the [
 
 ## Targets
 
-The same `git-repository` targets trivy and [scorecard](/recon/reference/engines/scorecard.md) scan, so one target serves all three. recon fetches the revision without history, scans it, and deletes the checkout. A private repository needs git credentials in the environment recon runs in.
+The same `git-repository` targets trivy and [scorecard](/recon/reference/engines/scorecard.md) scan, so one target serves all three. recon checks the revision out, scans it, and deletes the checkout. See [how repositories are checked out](/recon/reference/engines/trivy.md#git-repositories) for private ones.
 
 ```bash
 reconctl target create kind=provider-context id=acme-api provider=git-repository credentialMode=ambient \
